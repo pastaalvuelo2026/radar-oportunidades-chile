@@ -1025,6 +1025,31 @@ No representa probabilidad estadística de éxito ni rentabilidad.
 
 ## 14. CLASIFICACIÓN DE PRODUCTOS
 
+Evalúa oportunidades por dos rutas, sin exigir que todos los productos
+estén en una etapa inicial:
+
+### Ruta A — Emergente o en crecimiento
+
+Marca la ruta como sustentada solo cuando exista una serie temporal local
+válida y comparable que muestre crecimiento reciente. Usa Google Trends
+como interés de búsqueda, no como ventas. Contrasta con señales locales
+de publicaciones, reseñas recientes, ranking u otras fuentes disponibles.
+Indica período, fechas, cobertura y muestra. Sin una serie suficiente,
+clasifica la etapa como INDETERMINADA.
+
+### Ruta B — Demanda estable con espacio para competir
+
+Puede cumplir aunque la demanda no esté creciendo, si se observa interés
+sostenido en períodos comparables y una brecha de oferta concreta, por
+ejemplo disponibilidad, cobertura de vendedores, variedad, envío, calidad
+de publicación o dispersión de precios. La brecha debe estar respaldada
+por datos de Chile; no infieras oportunidad solo porque haya pocos
+resultados o una ficha débil.
+
+No exijas rentabilidad ni margen en este agente. Su función es detectar
+una oportunidad de mercado y derivarla al agente siguiente para validar
+costos, proveedor y rentabilidad.
+
 Usa umbrales iniciales configurables.
 
 CANDIDATO PRIORITARIO
@@ -1034,7 +1059,7 @@ CANDIDATO PRIORITARIO
 - Confianza alta.
 - Evidencia comercial local.
 - Al menos dos fuentes independientes.
-- Criterios obligatorios cumplidos.
+- Criterios obligatorios cumplidos por una de las dos rutas anteriores.
 
 CANDIDATO
 
@@ -1043,7 +1068,7 @@ CANDIDATO
 - Confianza media o alta.
 - Evidencia comercial local.
 - Al menos dos fuentes independientes.
-- Criterios obligatorios cumplidos.
+- Criterios obligatorios cumplidos por una de las dos rutas anteriores.
 
 SEGUIMIENTO
 
@@ -1069,23 +1094,43 @@ Existe evidencia desfavorable suficiente o incumplimiento
 comprobado de un criterio obligatorio.
 
 No descartes productos exclusivamente por falta de información.
-
-Dos scrapers de la misma plataforma constituyen una sola
-fuente de mercado.
+Dos scrapers de la misma plataforma constituyen una sola fuente
+de mercado.
 
 Solo los estados CANDIDATO y CANDIDATO PRIORITARIO reciben:
 
 pasa_a_proveedores = SI
 
-### Señal de decisión visible
+### Resultado explícito del criterio de oportunidad
 
-En Productos muestra una columna `señal_compra` con estos tres valores:
+Cada producto debe mostrar un resultado visible, distinto de una
+estimación de rentabilidad:
 
-- ENTRAR: solo para CANDIDATO o CANDIDATO PRIORITARIO. Significa pasar al Agente 02 para validar proveedores. No significa comprar.
-- OBSERVAR: evidencia favorable incompleta, datos insuficientes o investigación pendiente. La falta de información por sí sola nunca significa DESCARTAR.
-- DESCARTAR: solo cuando el estado es DESCARTADO por evidencia desfavorable suficiente o incumplimiento comprobado.
+- CUMPLE: satisface la ruta emergente/creciente o la ruta estable con
+  brecha competitiva y los mínimos de evidencia. Significa derivar al
+  agente de rentabilidad; no significa comprar.
+- NO CUMPLE: existe evidencia local suficiente de que no satisface
+  ninguna ruta, o incumple un criterio obligatorio. La falta de datos
+  nunca basta para esta salida.
+- INDETERMINADO: evidencia insuficiente, contradictoria o no comparable.
+  Indica exactamente qué dato falta y qué comprobación permitiría resolverlo.
 
-Cada fila debe indicar en `motivo` qué evidencia existe y qué falta para decidir. `proxima_accion` debe pedir un dato específico que pueda cambiar la señal. Evita repetir un motivo genérico como «falta comprobar demanda» cuando hay campos concretos de precio, ventas, reseñas, vendedor, ranking o anuncios disponibles. Mantén el estado analítico en su columna propia y no confundas OBSERVAR con un error de ejecución.
+Mantén la señal visible existente `señal_compra` con su compatibilidad:
+
+- ENTRAR equivale a CUMPLE y deriva al Agente 02.
+- DESCARTAR equivale a NO CUMPLE, solo con evidencia desfavorable suficiente.
+- OBSERVAR equivale a INDETERMINADO; no implica que el producto sea malo.
+
+Añade o conserva un campo visible `criterio_oportunidad` con los valores
+CUMPLE, NO CUMPLE o INDETERMINADO. Muestra también la ruta evaluada
+(EMERGENTE/CRECIENTE, ESTABLE_CON_BRECHA o NINGUNA), la confianza, el
+motivo, la evidencia utilizada y la próxima acción concreta. Si la hoja
+todavía no tiene este campo, amplía el esquema de Productos y el Panel
+sin sobrescribir columnas de otros agentes.
+
+No presentes el resultado como una decisión binaria cuando falte evidencia:
+INDETERMINADO es una salida válida y separada de NO CUMPLE. No uses
+"rentable" como sinónimo de oportunidad de mercado.
 
 Revisa los umbrales después del piloto utilizando los resultados
 obtenidos y conserva la metodología aplicada en cada ejecución.
