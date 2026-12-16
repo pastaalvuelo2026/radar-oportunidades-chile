@@ -34,6 +34,28 @@ Una consulta de detalle MLC3 archivada se recupera solo con el mismo ID
 de publicación, sitio MLC y moneda CLP. Las consultas de detalle tienen
 sus propias filas de gasto y se suman al presupuesto de la barrida.
 
+## Reseñas recientes de Mercado Libre Chile
+
+El informe recupera desde Neon las revisiones de detalle MLCReviews del
+mismo piloto. Para una verificación puntual se utiliza el actor
+hyperbach/mercadolibre-reviews-scraper con fichas chilenas verificadas,
+orden cronológico, límite por producto, filtro de fecha y reseñas con texto.
+Es una consulta adicional que requiere la comprobación previa de tarifas,
+presupuesto y registro en Ejecuciones. No se programa automáticamente.
+
+La versión reseñas-30d-v1 usa días completos de Santiago y dos ventanas
+consecutivas de 30 días. Cada ID de reseña cuenta una vez por ventana,
+con fecha ISO y sitio de origen MLC. Se requiere coincidencia del producto
+y de la publicación. Las opiniones de otras ofertas del catálogo se
+informan aparte. Si el actor alcanza el tope, la cifra es un mínimo
+observado y no se calcula crecimiento. Una muestra parcial vacía no
+demuestra que hubo cero reseñas.
+
+La fecha publicada corresponde a la opinión. Para estudiar una tasa de
+unidades por reseña se requieren conteos de ventas fiables, comparables
+por período y publicación, considerando el retraso tras la compra.
+El indicador de actividad no asigna unidades ni habilita ENTRAR por sí solo.
+
 ## Operación para Codex
 
 1. Leer drive.js y radar/barrida.py. En functions.exec cargar las funciones de drive.js como JavaScript de la herramienta. Proporcionar tools, ruta absoluta del repositorio y link_id de la cuenta Drive de Federico. Comprobar el nicho piloto en Configuración antes de usarlo y adaptar los filtros por nicho si existen reglas específicas.

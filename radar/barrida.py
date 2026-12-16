@@ -15,10 +15,12 @@ import urllib.error
 from zoneinfo import ZoneInfo
 
 from .decision import interest, prioritize, units
+from .resenas import evidence as review_evidence
 
 API = "https://api.apify.com/v2/"
 FX = "https://mindicador.cl/api/dolar"
 ACTORS = {
+    "MLCReviews": "hyperbach/mercadolibre-reviews-scraper",
     "MLC3": "sourabhbgp/mercadolibre-scraper",
     "MLC2": "lergassy/mercadolibre-products-scraper",
     "Meta2": "igolaizola/facebook-ad-library-scraper",
@@ -145,6 +147,11 @@ def inspect_actor(source, data, tier):
             check(v in props[k]["enum"], "Valor no admitido " + k)
     check(
         {
+            "MLCReviews": "mlc chile" in doc and "review_site" in doc
+            and "mlc" in props.get("productUrls", {}).get("description", "").lower()
+            and bool(data.get("productUrls"))
+            and all(re.fullmatch(r"https://www\.mercadolibre\.cl/[\w-]+/(?:up|p)/MLCU?\d+", u)
+                    for u in data["productUrls"]),
             "MLC2": "mercadolibre.cl" in dump(props) and "chile" in doc,
             "MLC3": "mercadolibre.cl" in doc and "chile" in doc
             and "chile" in dump(props.get("country", {})).lower()
@@ -188,6 +195,15 @@ def inspect_actor(source, data, tier):
         for k, v in events.items()
     }
     cap = 0.50 if source == "TikTok" else 0.05
+    if source == "MLCReviews":
+        check(set(rates) == {"start", "review"} and 0 < data["maxItems"] <= 90
+              and data["includeStarsOnly"] is False and data["sort"] == "newest"
+              and data["sitePools"] == "own" and 0 < data["maxReviewsPerProduct"]
+              and data["maxReviewsPerProduct"] * len(data["productUrls"]) <= data["maxItems"],
+              "Revisar límites de reseñas")
+        cap = 0.40
+        check(rates["start"] + rates["review"] * data["maxItems"] <= cap,
+              "El costo de reseñas podría superar el límite")
     check(
         (price.get("minimalMaxTotalChargeUsd") or 0) <= cap, "Mínimo superior al tope"
     )
@@ -590,6 +606,25 @@ def archived_details(batch, observations, evidence):
     return details
 
 
+def archived_reviews(batch, details):
+    if not details:
+        return
+    jobs = sql(
+        """select e.ejecucion_id, e.parametros->>'dateFrom' as cutoff,
+        jsonb_agg(r.payload_original order by r.indice_registro) as items
+        from radar.ejecuciones e join radar.registros_scraper r using(ejecucion_id)
+        where starts_with(e.ejecucion_id,$1) and e.fuente='MLCReviews'
+        and e.actor=$2 and e.estado='Completa'
+        group by e.ejecucion_id,e.parametros order by e.ejecucion_id""",
+        batch + "-D", ACTORS["MLCReviews"],
+    )
+    for job in jobs:
+        rows = job["items"]
+        if isinstance(rows, str):
+            rows = json.loads(rows)
+        yield from review_evidence(rows, details, job["ejecucion_id"], job["cutoff"])
+
+
 def report(p, settings):
     import statistics
 
@@ -832,6 +867,7 @@ def report(p, settings):
             ]
         )
     details = archived_details(p["id"], out["Observaciones"], out["Evidencias"])
+    out["Evidencias"].extend(archived_reviews(p["id"], details))
     order = prioritize(out["Productos"], {r[1]: r for r in out["Observaciones"]}, listings, details)
     out["Productos"].sort(key=lambda p: order.index(p[0]))
     for product in out["Productos"]:
