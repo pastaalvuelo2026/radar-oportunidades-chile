@@ -6,6 +6,12 @@ Antes de operar el Radar, comprueba que recibiste las 21 secciones completas.
 Si el texto se corta, abre el archivo AGENTS.md de la raíz del proyecto
 y lee desde la última sección visible hasta el final del archivo.
 
+Para las barridas solicitadas desde Codex, sigue la sección Operación para Codex
+de README.md y usa drive.js con radar/barrida.py. En el piloto de diciembre
+jchame y rastriq fallaron. Se validaron lergassy/mercadolibre-products-scraper
+para CL y igolaizola/facebook-ad-library-scraper para CL. Prioriza estos dos
+en las próximas consultas. Las pruebas técnicas no acreditan ventas.
+
 ## 1. IDENTIDAD Y MISIÓN
 
 Actúa como un analista senior de investigación de mercado especializado

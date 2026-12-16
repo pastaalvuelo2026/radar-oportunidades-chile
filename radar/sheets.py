@@ -95,27 +95,47 @@ def _col(n: int) -> str:
     return result
 
 
+SHEET_NAMES = {
+    "max_evaluable":"maximo_evaluable",
+    "created_at":"fecha_creacion", "updated_at":"fecha_actualizacion",
+    "precio_ref_clp":"precio_referencia_clp", "alertas_json":"alertas",
+    "revisar_en":"fecha_revision", "started_at":"fecha_inicio", "ended_at":"fecha_fin",
+    "sources_expected_json":"fuentes_previstas", "sources_completed_json":"fuentes_completadas",
+    "sync_status":"estado_sincronizacion", "counts_json":"conteos", "errors_json":"errores",
+    "estimated_cost":"costo_estimado", "reported_cost":"costo_informado",
+    "methodology_version":"version_metodologia", "suggested_at":"fecha_sugerida",
+}
+
+
 def _synchronize(conn: sqlite3.Connection, sheet_id: str) -> dict:
-    """Idempotently upsert local source records into their corresponding tabs."""
+    """Append new records by ID and stop on conflicts with existing sheet rows."""
     client = SheetsClient(sheet_id)
     counts: dict[str,int] = {}
     for table,(tab,key,columns) in TABLES.items():
         headers = client.values(f"'{tab}'!A1:{_col(len(columns))}1")
-        if not headers or len(headers[0]) < len(columns) or headers[0][0] != key:
-            raise RuntimeError(f"La pestaña {tab} no tiene el encabezado de ID esperado ({key}). No se escribió esa pestaña.")
+        names = dict(SHEET_NAMES, parametros_json="parametros_consulta" if table=="observations" else "parametros")
+        if table=="runs":
+            names["estado"]="estado_investigacion"
+        localized=[names.get(field,field) for field in columns]
+        if not headers or headers[0][:len(columns)] not in (columns,localized):
+            raise RuntimeError(f"Los encabezados de {tab} no coinciden con los campos esperados. No se escribió esa pestaña.")
         rows = conn.execute(f"SELECT {','.join(columns)} FROM {table} ORDER BY rowid").fetchall()
         existing = client.values(f"'{tab}'!A2:{_col(len(columns))}")
-        row_by_id = {str(r[0]): i+2 for i,r in enumerate(existing) if r and r[0] not in (None,"")}
-        updates=[]; appends=[]
+        rows_by_id = {str(r[0]): r for r in existing if r and r[0] not in (None,"")}
+        appends=[]
         for row in rows:
             values=[]
             for value in tuple(row):
                 values.append(value if value is not None else "")
-            if str(values[0]) in row_by_id:
-                row_num=row_by_id[str(values[0])]
-                updates.append({"range":f"'{tab}'!A{row_num}:{_col(len(columns))}{row_num}","values":[values]})
-            else: appends.append(values)
-        for offset in range(0,len(updates),100): client.update(updates[offset:offset+100])
+            if table=="runs":
+                values[columns.index("sync_status")]="confirmado"
+            previous = rows_by_id.get(str(values[0]))
+            if previous is not None:
+                padded = (previous + [""] * len(columns))[:len(columns)]
+                if padded != values:
+                    raise RuntimeError(f"La fila {values[0]} de {tab} contiene cambios. Se conserva y queda pendiente de revisión.")
+            else:
+                appends.append(values)
         for values in appends: client.append(f"'{tab}'!A:{_col(len(columns))}",values)
         counts[tab]=len(rows)
     stamp=datetime.now(timezone.utc).replace(microsecond=0).isoformat()
