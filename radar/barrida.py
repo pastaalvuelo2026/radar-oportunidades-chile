@@ -632,6 +632,44 @@ def report(p, settings):
                     sponsored, "Desconocido"
                 )
                 oid = key + "-" + pid
+                reported_sales = i.get("soldQuantity")
+                if not isinstance(reported_sales, (int, float)):
+                    reported_sales = i.get("sold_quantity")
+                if not isinstance(reported_sales, (int, float)):
+                    reported_sales = None
+                if source == "Mercado Libre":
+                    reason = (
+                        f"Mercado Libre: el actor reporta {reported_sales:,} unidades; "
+                        "reseñas no disponibles. La publicación está patrocinada y el "
+                        "valor requiere verificar si es exacto o un umbral."
+                        if reported_sales is not None
+                        else "Mercado Libre: precio observado; faltan ventas y reseñas verificables."
+                    )
+                    next_action = "Verificar el dato de unidades reportado y medir ventas/reseñas en una ficha orgánica comparable."
+                else:
+                    review_text = (
+                        f"{int(reviews)} reseñas" if isinstance(reviews, (int, float)) else "sin conteo de reseñas"
+                    )
+                    rating_text = (
+                        f", valoración {float(i['rating']):.2f}/5"
+                        if isinstance(i.get("rating"), (int, float)) else ""
+                    )
+                    reason = (
+                        f"Falabella: {review_text}{rating_text}; vendedor {seller or 'no identificado'}; "
+                        "la fuente no informa unidades vendidas."
+                    )
+                    if isinstance(reviews, (int, float)) and reviews > 0 and isinstance(i.get("rating"), (int, float)) and i["rating"] < 4:
+                        next_action = f"Leer las {int(reviews)} reseñas para identificar quejas y buscar ventas pareadas de Falabella."
+                    elif isinstance(reviews, (int, float)) and reviews > 0:
+                        next_action = f"Buscar ventas de esta ficha y comparables de Falabella; ya hay {int(reviews)} reseñas visibles."
+                    else:
+                        next_action = "Buscar ventas y reseñas de esta ficha en Falabella; aún no hay base para estimarlas."
+                product_state = "PENDIENTE DE VALIDACIÓN"
+                purchase_signal = (
+                    "ENTRAR" if product_state in ("CANDIDATO", "CANDIDATO PRIORITARIO")
+                    else "DESCARTAR" if product_state == "DESCARTADO"
+                    else "OBSERVAR"
+                )
                 out["Productos"].append(
                     [
                         pid,
@@ -648,10 +686,13 @@ def report(p, settings):
                         0,
                         0,
                         "BAJA",
-                        "PENDIENTE DE VALIDACIÓN",
-                        "Precio observado. Falta comprobar demanda y variante",
-                        ad + " · accesorio indeterminado",
-                        "Comparar capacidad, filtros y garantía",
+                        product_state,
+                        reason,
+                        ("Publicación patrocinada; no usar para ranking orgánico" if sponsored is True
+                         else "Publicación orgánica" if sponsored is False else "Patrocinio desconocido"),
+                        next_action,
+                        "",
+                        purchase_signal,
                     ]
                 )
                 out["Observaciones"].append(
@@ -665,7 +706,7 @@ def report(p, settings):
                         price,
                         "CLP",
                         "no sé",
-                        i.get("soldText") or i.get("soldQuantity") or i.get("sold_quantity") or "no sé",
+                        i.get("soldText") or ("soldQuantity=" + str(reported_sales) if reported_sales is not None else "no sé"),
                         reviews if reviews is not None else "no sé",
                         i.get("rating") or "no sé",
                         i.get("shippingText") or "no sé",
@@ -675,11 +716,6 @@ def report(p, settings):
                     ]
                 )
                 if source in ("Mercado Libre", "Falabella"):
-                    reported_sales = i.get("soldQuantity")
-                    if not isinstance(reported_sales, (int, float)):
-                        reported_sales = i.get("sold_quantity")
-                    if not isinstance(reported_sales, (int, float)):
-                        reported_sales = None
                     sales_products.append(
                         {
                             "producto_id": pid,

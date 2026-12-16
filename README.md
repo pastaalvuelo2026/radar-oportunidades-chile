@@ -6,6 +6,8 @@ Pide «Ejecuta el piloto del Radar para [producto]». Usa el repositorio como di
 
 El 15 de diciembre de 2026 se verificó la barrida CL-20261215-28319cda00f3 en Chile. El piloto usa lergassy para MLC e igolaizola para Meta porque los actores originales fallaron. Consulta los parámetros en Ejecuciones. El límite inicial es cinco filas por fuente y un término de Trends. El precio mediano resume publicaciones de distintas variantes. Las señales de búsqueda y redes corresponden a la consulta completa. La puntuación queda pendiente hasta comprobar equivalencia y demanda local.
 
+Productos incluye `señal_compra`, derivada del estado: ENTRAR para candidatos que pasan al Agente 02, OBSERVAR cuando falta validar evidencia y DESCARTAR solo con evidencia desfavorable suficiente. ENTRAR no autoriza compras. El Panel muestra los conteos y distingue señales de nicho de ventas atribuidas a una ficha.
+
 ## Operación para Codex
 
 1. Leer drive.js y radar/barrida.py. En functions.exec cargar las funciones de drive.js como JavaScript de la herramienta. Proporcionar tools, ruta absoluta del repositorio y link_id de la cuenta Drive de Federico. Comprobar el nicho piloto en Configuración antes de usarlo y adaptar los filtros por nicho si existen reglas específicas.

@@ -1057,6 +1057,16 @@ Solo los estados CANDIDATO y CANDIDATO PRIORITARIO reciben:
 
 pasa_a_proveedores = SI
 
+### Señal de decisión visible
+
+En Productos muestra una columna `señal_compra` con estos tres valores:
+
+- ENTRAR: solo para CANDIDATO o CANDIDATO PRIORITARIO. Significa pasar al Agente 02 para validar proveedores. No significa comprar.
+- OBSERVAR: evidencia favorable incompleta, datos insuficientes o investigación pendiente. La falta de información por sí sola nunca significa DESCARTAR.
+- DESCARTAR: solo cuando el estado es DESCARTADO por evidencia desfavorable suficiente o incumplimiento comprobado.
+
+Cada fila debe indicar en `motivo` qué evidencia existe y qué falta para decidir. `proxima_accion` debe pedir un dato específico que pueda cambiar la señal. Evita repetir un motivo genérico como «falta comprobar demanda» cuando hay campos concretos de precio, ventas, reseñas, vendedor, ranking o anuncios disponibles. Mantén el estado analítico en su columna propia y no confundas OBSERVAR con un error de ejecución.
+
 Revisa los umbrales después del piloto utilizando los resultados
 obtenidos y conserva la metodología aplicada en cada ejecución.
 
@@ -1150,6 +1160,8 @@ barridas registradas y presupuesto máximo por barrida. Usa fórmulas
 vinculadas a Productos, Ejecuciones y Configuración. No almacenes aquí
 payloads originales de los scrapers.
 
+Incluye conteos visibles de ENTRAR, OBSERVAR y DESCARTAR, más una breve explicación. Define ENTRAR como derivación al Agente 02, nunca como autorización de compra. Resume las señales de fuentes a nivel de nicho y aclara cuando no puedan atribuirse a cada producto.
+
 ### 01 — Configuración
 
 Parámetros comerciales y logísticos, nichos, fuentes,
@@ -1193,6 +1205,7 @@ presupuestos, límites, pesos, umbrales y frecuencia.
 - proxima_accion
 - fecha_revision
 - ejecucion_id
+- señal_compra
 
 Reserva las siguientes columnas para otros agentes:
 

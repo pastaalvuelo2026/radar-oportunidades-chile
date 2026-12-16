@@ -9,7 +9,7 @@ async function publish({read, write, plan, output}) {
     Ejecuciones:[64254373,0,"ejecucion_id"]
   }
   function cells(sheetId,rowIndex,columnIndex,line) {
-    const values=line.map(v=>({userEnteredValue:typeof v==="number"?{numberValue:v}:{stringValue:String(v??"")}}))
+    const values=line.map(v=>({userEnteredValue:v&&typeof v==="object"&&v.formula?{formulaValue:v.formula}:typeof v==="number"?{numberValue:v}:{stringValue:String(v??"")}}))
     return {updateCells:{start:{sheetId,rowIndex,columnIndex},rows:[{values}],fields:"userEnteredValue"}}
   }
   const names=output?Object.keys(tabs):["Ejecuciones"]
@@ -34,7 +34,12 @@ async function publish({read, write, plan, output}) {
       let idx=data[name].length
       for(const line of output[name]){
         if(existing.has(line[key]))continue
-        requests.push(cells(id,idx++,0,line))
+        const targetRow=idx++
+        if(name==="Productos"&&line.length>19){
+          const rowNumber=targetRow+1
+          line[19]={formula:`=IF(O${rowNumber}="DESCARTADO";"DESCARTAR";IF(OR(O${rowNumber}="CANDIDATO";O${rowNumber}="CANDIDATO PRIORITARIO");"ENTRAR";"OBSERVAR"))`}
+        }
+        requests.push(cells(id,targetRow,0,line))
         existing.add(line[key])
       }
       added[name]=idx-data[name].length
