@@ -480,7 +480,7 @@ def reconcile(x):
 def pilot_rows(p):
     rates = "\n".join(
         j["actor"] + " " + dump(j["rates"]) + " " + j["pricing"]
-        for j in p["jobs"].values()
+        for _, j in sorted(p["jobs"].items())
     )
     details = "\n".join(
         s
@@ -490,7 +490,7 @@ def pilot_rows(p):
         + str(j["cap"])
         + " build "
         + j["build"]
-        for s, j in p["jobs"].items()
+        for s, j in sorted(p["jobs"].items())
     )
     return [
         p["id"],
@@ -498,7 +498,7 @@ def pilot_rows(p):
         p["query"],
         p["checked"],
         "",
-        ", ".join(p["jobs"]),
+        ", ".join(sorted(p["jobs"])),
         "",
         "En curso",
         "Pendiente",
@@ -522,7 +522,7 @@ def pilot_rows(p):
 def extract_signals(source, items):
     if source == "Trends":
         for i in items:
-            if i.get("geo") == "CL":
+            if i.get("geo") == "CL" and isinstance(i.get("timeline"), list):
                 points = [
                     v["value"]
                     for v in i["timeline"]
@@ -672,18 +672,23 @@ def report(p, settings, sales_history=()):
         used = duplicates = 0
         if source in ("Mercado Libre", "Falabella"):
             for i in items:
-                link = i.get("url") or ""
+                link = i.get("url") or i.get("permalink_canonical") or i.get("permalink_original") or ""
                 host = url.urlparse(link).hostname or ""
                 if source == "Mercado Libre":
                     if not (
-                        host.endswith(".mercadolibre.cl") and i.get("currency") == "CLP"
+                        host.endswith(".mercadolibre.cl")
+                        and i.get("site_id") == "MLC"
+                        and (i.get("currency") or i.get("currency_id")) == "CLP"
                     ):
                         continue
-                    price, title, sku = i.get("price"), i.get("title"), i.get("itemId")
+                    link = i.get("permalink_canonical") or link
+                    price = i.get("price") or i.get("price_clp")
+                    title = i.get("title") or i.get("name")
+                    sku = i.get("itemId") or i.get("item_id")
                     seller, sponsored, reviews = (
-                        i.get("seller"),
-                        i.get("isSponsored"),
-                        i.get("reviewCount"),
+                        i.get("seller") or i.get("seller_name") or i.get("seller_id"),
+                        i.get("isSponsored", i.get("is_sponsored")),
+                        i.get("reviewCount", i.get("review_count")),
                     )
                 else:
                     if host != "www.falabella.com" or "/falabella-cl/" not in link:
@@ -727,10 +732,10 @@ def report(p, settings, sales_history=()):
                 if pid in seen:
                     duplicates += 1
                     continue
+                used += 1
                 seen.add(pid)
                 if len(seen) > min(20, int(settings["limite_productos_barrido"])):
                     continue
-                used += 1
                 prices.append(price)
                 ad = {True: "Patrocinado", False: "Orgánico"}.get(
                     sponsored, "Desconocido"
@@ -746,8 +751,10 @@ def report(p, settings, sales_history=()):
                         day,
                         title,
                         "no sé",
-                        settings.get("nicho_piloto_recomendado", ""),
-                        p["query"],
+                        "Cocina" if re.search(r"esp[aá]tula|mezquino|cocina", p["query"], re.I)
+                        else settings.get("nicho_piloto_recomendado", ""),
+                        "Espátulas" if re.search(r"esp[aá]tula|mezquino", p["query"], re.I)
+                        else p["query"],
                         source,
                         price,
                         "no sé",
@@ -996,7 +1003,7 @@ def estimate_sales(batch, products, settings):
     return result
 
 
-PRIMARY = ("MLC2", "Falabella", "Trends", "TikTok", "Meta2")
+PRIMARY = ("MLC", "Falabella", "Trends", "TikTok", "Meta")
 
 
 def main():
