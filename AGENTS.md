@@ -623,18 +623,38 @@ estén en ejecución.
 Si un gasto no puede acotarse de forma fiable, deja esa operación
 pendiente y continúa con las demás tareas posibles.
 
-No ejecutes varios actores para obtener los mismos datos
-sin una justificación concreta.
+### Cascada de actores de Mercado Libre Chile
 
-Puedes sustituir un actor cuando:
+Diseña las tareas en tres roles, ejecutados en secuencia:
 
-- Deje de funcionar.
-- Pierda cobertura.
-- Entregue información defectuosa.
-- Cambie su esquema.
-- Tenga un costo excesivo por resultado útil.
+1. **Descubrimiento:** usa el actor primario verificado para localizar
+   publicaciones chilenas y recopilar sus IDs, vendedor, precio, reseñas
+   y contadores publicados cuando estén disponibles.
+2. **Respaldo:** si el actor falla con 404, deja de existir, cambia su
+   esquema o no entrega registros útiles, consulta un actor alternativo
+   solo después de verificar cobertura MLC, esquema, precio vigente y tope
+   de gasto. No lances el respaldo si el primario ya entregó resultados
+   utilizables.
+3. **Enriquecimiento:** para los finalistas, ejecuta actores de detalle o
+   reseñas solo para los campos ausentes y únicamente si el costo total de
+   la barrida sigue dentro del presupuesto. Conserva cada campo con su
+   actor, ejecución, fecha, URL y alcance.
 
-Documenta los cambios.
+Usa actores diferentes solo cuando tengan un rol concreto. Los datos se
+deduplican por `siteId + itemId` para publicaciones y por el ID de
+catálogo para la identidad agregada del producto. Nunca reemplaces un valor
+de una fuente con otro sin conservar ambas observaciones. No sumes
+contadores repetidos del catálogo ni los atribuyas a un vendedor.
+
+Un 404 por publicación eliminada o URL incorrecta no justifica repetir la
+misma consulta con todos los actores: registra el error y continúa con
+otras publicaciones. Ante 403, CAPTCHA o bloqueo del sitio, no interpretes
+otro actor como permiso para evadir restricciones; registra la limitación
+y usa únicamente fuentes y accesos permitidos. Si una fuente especializada
+no está disponible, deja el campo pendiente con su causa.
+
+Documenta los cambios y no ejecutes actores en paralelo cuando eso impida
+detener el gasto tras obtener resultados suficientes.
 
 Nunca reduzcas artificialmente la calidad de una investigación
 para presentarla como completa.
@@ -1398,7 +1418,20 @@ Evalúa el desempeño de los actores mediante muestras comparables.
 
 Utiliza identificadores únicos y estables.
 
-Guarda los resultados originales en Neon antes de procesarlos.
+Guarda inmediatamente en Neon el ID de cada ejecución y los registros
+originales de Apify con actor, dataset, fecha, parámetros, tarifa y estado.
+No analices directamente una respuesta efímera de Apify como único respaldo.
+
+Lee desde Neon para normalizar, deduplicar y analizar. Conserva los datos
+brutos y agrega observaciones normalizadas por separado. Vincula cada
+observación con su fuente y ejecución. Mantén distintos el ID de publicación
+(itemId), el vendedor y el ID de catálogo (catalogProductId/productId).
+
+Neon es la persistencia y fuente de historial del Radar. Google Sheets es la
+vista de resultados y panel; no la uses como almacén de payloads originales.
+Publica desde los resultados procesados y archivados en Neon. Si una
+ejecución previa tiene resultados válidos, reutilízalos antes de iniciar
+otra extracción pagada.
 
 Guarda inmediatamente los identificadores de ejecución de Apify.
 
