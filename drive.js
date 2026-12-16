@@ -8,6 +8,7 @@ async function publish({read, write, plan, output}) {
     "Rendimiento de fuentes":[1795823637,3,"ejecucion_id"],
     Ejecuciones:[64254373,0,"ejecucion_id"]
   }
+  if(output?.["Ventas 30 días"]?.length) tabs["Ventas 30 días"]=[1630287013,0,"analisis_id"]
   const formulas = new WeakSet()
   function calculated(formula) {
     const field={formula}
@@ -20,7 +21,7 @@ async function publish({read, write, plan, output}) {
   }
   const names=output?Object.keys(tabs):["Ejecuciones"]
   async function snapshot(){
-    const lastColumn={Productos:"X","Rendimiento de fuentes":"N","Estimación de ventas":"Q"}
+    const lastColumn={"Ventas 30 días":"P",Productos:"X","Rendimiento de fuentes":"N","Estimación de ventas":"Q"}
     const results=await Promise.allSettled(names.map(name=>read(name,"A1:"+(lastColumn[name]||"W"))))
     return Object.fromEntries(results.map((x,i)=>{
       const name=names[i], [,key,header]=tabs[name]
@@ -136,6 +137,14 @@ async function radarCloud(tools, workdir, account, query, limit=5, action="plan"
     if(!/^CL-\d{8}-[a-f0-9]{12}$/.test(receipt.id))throw Error("ID inválido")
     await shell("python -m radar.barrida run "+file+" --receipt "+receipt.id)
   }else if(action!=="report")throw Error("Acción inválida")
+  const history=(await read("Evidencias","A2:N")).filter(r=>
+    r[4]==="Mercado Libre" && r[5]==="CL" &&
+    (r[6]==="Unidades netas verificadas · 30 días" ||
+     r[6]==="Reseñas de la publicación · últimos 30 días"))
+  if(history.some(r=>r[6]==="Unidades netas verificadas · 30 días")){
+    const body=JSON.stringify({...b,sales_history:history}).replaceAll("'","'\\''")
+    await shell("printf '%s' '"+body+"' > "+file)
+  }
   await shell("python -m radar.barrida report "+file)
   const {output}=await load()
   return {...await publish({read,write,plan:b.line,output}),resumen:output.resumen}

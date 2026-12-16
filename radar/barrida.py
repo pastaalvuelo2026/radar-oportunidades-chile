@@ -16,10 +16,12 @@ from zoneinfo import ZoneInfo
 
 from .decision import interest, prioritize, units
 from .resenas import evidence as review_evidence
+from .ventas_mes import monthly
 
 API = "https://api.apify.com/v2/"
 FX = "https://mindicador.cl/api/dolar"
 ACTORS = {
+    "AyudaMLC": "apify/google-search-scraper",
     "MLCReviews": "hyperbach/mercadolibre-reviews-scraper",
     "MLC3": "sourabhbgp/mercadolibre-scraper",
     "MLC2": "lergassy/mercadolibre-products-scraper",
@@ -147,6 +149,12 @@ def inspect_actor(source, data, tier):
             check(v in props[k]["enum"], "Valor no admitido " + k)
     check(
         {
+            "AyudaMLC": "countrycode" in doc and "chile" in dump(props.get("countryCode", {})).lower()
+            and data.get("countryCode") == "cl" and data.get("maxPagesPerQuery") == 1
+            and 1 <= len(data.get("queries", "").splitlines()) <= 5
+            and all(q.startswith(("site:mercadolibre.cl ", "site:developers.mercadolibre.cl ",
+                                  "site:vendedores.mercadolibre.cl "))
+                    for q in data.get("queries", "").splitlines()),
             "MLCReviews": "mlc chile" in doc and "review_site" in doc
             and "mlc" in props.get("productUrls", {}).get("description", "").lower()
             and bool(data.get("productUrls"))
@@ -195,6 +203,8 @@ def inspect_actor(source, data, tier):
         for k, v in events.items()
     }
     cap = 0.50 if source == "TikTok" else 0.05
+    if source == "AyudaMLC":
+        cap = 0.50
     if source == "MLCReviews":
         check(set(rates) == {"start", "review"} and 0 < data["maxItems"] <= 90
               and data["includeStarsOnly"] is False and data["sort"] == "newest"
@@ -598,9 +608,10 @@ def archived_details(batch, observations, evidence):
             value = i.get(field)
             if type(value) not in (float, int):
                 continue
-            note = f'{i.get("brand")} · {catalog}. Puede agrupar ofertas de catálogo.'
+            note = f'{i.get("brand")} · catálogo {catalog} · oferta {sku}.'
             if field == "soldQuantity":
-                note += " Precisión y período desconocidos."
+                note = (f"Catálogo {catalog} · oferta {sku}. Contador acumulado, atribución "
+                        "al vendedor y período sin verificar. Excluir de la tasa mensual.")
             evidence.append([f"{key}-{sku}-{field}", ids[sku], key, day, "Mercado Libre",
                              "CL", label, str(value), value, unit, day, 1, i["url"], note])
     return details
@@ -625,7 +636,7 @@ def archived_reviews(batch, details):
         yield from review_evidence(rows, details, job["ejecucion_id"], job["cutoff"])
 
 
-def report(p, settings):
+def report(p, settings, sales_history=()):
     import statistics
 
     rows = archive(p["id"])
@@ -868,6 +879,10 @@ def report(p, settings):
         )
     details = archived_details(p["id"], out["Observaciones"], out["Evidencias"])
     out["Evidencias"].extend(archived_reviews(p["id"], details))
+    out["Ventas 30 días"] = monthly(
+        out["Evidencias"], details, sales_history,
+        int(settings.get("muestra_minima_calibracion_ventas") or 5),
+    )
     order = prioritize(out["Productos"], {r[1]: r for r in out["Observaciones"]}, listings, details)
     out["Productos"].sort(key=lambda p: order.index(p[0]))
     for product in out["Productos"]:
@@ -1011,7 +1026,7 @@ def main():
         check(set(p["jobs"]) <= set(PRIMARY), "Fuente desconocida")
         execute(p, args.receipt)
     else:
-        bundle["output"] = report(bundle["plan"], settings)
+        bundle["output"] = report(bundle["plan"], settings, bundle.get("sales_history", []))
     tmp = Path(str(args.file) + ".new")
     tmp.write_text(dump(bundle))
     tmp.replace(args.file)

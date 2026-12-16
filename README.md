@@ -51,10 +51,50 @@ informan aparte. Si el actor alcanza el tope, la cifra es un mínimo
 observado y no se calcula crecimiento. Una muestra parcial vacía no
 demuestra que hubo cero reseñas.
 
+La inspección del catálogo Patilindo MLC67115777 encontró tres ofertas
+con diferente itemId y sellerId, y el actor devolvió soldQuantity=500,
+119 calificaciones y 68 reseñas para las tres. Google Chile devolvió un
+extracto indexado «+500 vendidos» de la página del catálogo. Esto respalda
+la posibilidad de un contador común del catálogo, pero no prueba el método
+oficial de Mercado Libre ni el reparto de las ventas. Verifica con una fuente
+oficial o con ventas descargadas del vendedor antes de atribuir las unidades.
+
 La fecha publicada corresponde a la opinión. Para estudiar una tasa de
 unidades por reseña se requieren conteos de ventas fiables, comparables
 por período y publicación, considerando el retraso tras la compra.
 El indicador de actividad no asigna unidades ni habilita ENTRAR por sí solo.
+
+## Ventas a 30 días
+
+El Panel presenta la sensibilidad para dos ofertas del piloto. La pestaña
+Ventas 30 días conserva el detalle por publicación y período. Para cada
+hipótesis, Python divide las reseñas con texto observadas por 5 %, 10 %,
+15 % o 20 %. Son supuestos de participación. Ninguno representa una tasa
+local medida. Estos resultados quedan fuera del puntaje y la señal.
+
+La tasa local exploratoria usa la mediana de reseñas escritas por unidad
+neta vendida de al menos cinco publicaciones comparables de MLC, excluida
+la ficha objetivo. Se exige el mismo período de 30 días y una referencia
+independiente de unidades verificadas. Solo se muestra una estimación
+local para ventanas completas con una tasa válida. Revisar el retraso
+entre entrega y opinión, la selección de la muestra y el error en otro
+período antes de usar la tasa en una decisión.
+
+Para incluir una fuente autorizada de ventas, registrar la evidencia
+agregada en Evidencias tras comprobar la identidad, categoría y variante.
+B contiene el ID Mer-MLC de la oferta, E y F son Mercado Libre y CL,
+G es «Unidades netas verificadas · 30 días», I contiene unidades, J es
+«unidades», K el período ISO idéntico al de las reseñas, M el enlace HTTPS
+al respaldo y N «Verificada · MLC370457» para esa categoría. El informe
+cruza las filas por oferta y período, excluye cantidades contradictorias y
+deduplica las observaciones repetidas. Las cifras públicas de vendidos
+nunca se consideran prueba de unidades netas del vendedor.
+
+Una oferta de Mercado Libre tiene itemId y puede referenciar un producto
+de catálogo mediante catalogProductId. El campo sku de un actor puede
+repetir el ID de catálogo. Las reseñas compartidas no demuestran que el
+contador de ventas tenga el mismo alcance. Guardar el número original y
+mantener la atribución pendiente salvo verificación independiente.
 
 ## Operación para Codex
 

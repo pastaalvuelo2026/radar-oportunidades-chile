@@ -883,6 +883,26 @@ Registra fórmula, fecha, período, fuente y tamaño de muestra.
 Si Mercado Libre muestra «+1.000 vendidos», conserva el texto
 como un umbral visible.
 
+### Verificar a qué vendedor se atribuyen los contadores públicos
+
+En cada dato de ventas conserva por separado itemId, el ID de catálogo
+catalogProductId o productId, el vendedor, el sitio, la fuente y la URL.
+Un anuncio individual puede vincularse con un catálogo. El campo sku de
+un actor puede contener el ID del catálogo, no el de la oferta. Compara
+el contador en las páginas de dos o más ofertas con distintos itemId y
+sellerId. Si coinciden, registra las ofertas, los vendedores, los precios
+y el contador original. Describe la coincidencia como evidencia de un
+contador asociado al catálogo, no como prueba definitiva de ventas
+compartidas ni de ventas propias del vendedor. No sumes el contador
+repetido.
+
+Consulta documentación oficial o una fuente de ventas por artículo y
+vendedor antes de atribuir ventas. Un resultado de Google indexado puede
+estar desactualizado. Hasta corroborar la atribución y el período,
+conserva el valor público como referencia acumulada del catálogo y
+exclúyelo de la tasa unidades/reseñas y de las ventas mensuales por
+vendedor.
+
 No lo conviertas en una cifra exacta ni en ventas mensuales.
 
 No presentes reseñas, visualizaciones ni anuncios como ventas observadas. Solo estima unidades desde reseñas conforme a la metodología de la sección 11.1; conserva claramente separados ambos tipos de dato.
