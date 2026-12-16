@@ -1,0 +1,33 @@
+{
+  "market": "CL",
+  "currency": "CLP",
+  "google_sheet_id": "1EQTvKZA6LcUWFQzkV00Tdnd_LNL8ZSHSCgNxuiieM1Y",
+  "sources": ["mercado_libre_cl", "google_trends_cl", "falabella_cl", "tiktok", "meta_ads_library"],
+  "limits": {
+    "discovery_products": 20,
+    "deep_dive_products": 5,
+    "preliminary_products_per_niche": 5,
+    "niches": 3,
+    "max_queries_per_source": 3,
+    "max_records_per_source": 100,
+    "budget_clp": 3000
+  },
+  "filters": {
+    "condition_by_niche": {},
+    "excluded_terms_by_niche": {"default": ["usado"]},
+    "minimum_sale_price_clp": null,
+    "comparable_group_min_sample": 5,
+    "possible_accessory_threshold": 0.25
+  },
+  "weights": {
+    "local_demand": 25,
+    "search_growth": 15,
+    "marketplace_evolution": 15,
+    "competition_opportunity": 15,
+    "local_supply_gap": 10,
+    "social_purchase_intent": 10,
+    "advertising_evidence": 5,
+    "seasonality_entry": 5
+  },
+  "methodology_version": "0.1.0"
+}

@@ -1,0 +1,8 @@
+{
+  "mercado_libre_cl": {"status": "no_configurado", "note": "Endpoint /sites/MLC/search reportado previamente con 403; requiere validar fuente alternativa."},
+  "google_trends_cl": {"status": "no_configurado"},
+  "falabella_cl": {"status": "no_configurado"},
+  "tiktok": {"status": "no_configurado"},
+  "meta_ads_library": {"status": "no_configurado"},
+  "google_sheets": {"status": "probado_con_datos_reales", "note": "Conexión Google Drive en la nube validada con escritura y lectura en Configuración. CLI requiere una cuenta de servicio propia para sincronización local."}
+}
