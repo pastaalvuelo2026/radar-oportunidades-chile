@@ -14,9 +14,12 @@ import urllib.request as http
 import urllib.error
 from zoneinfo import ZoneInfo
 
+from .decision import interest, prioritize, units
+
 API = "https://api.apify.com/v2/"
 FX = "https://mindicador.cl/api/dolar"
 ACTORS = {
+    "MLC3": "sourabhbgp/mercadolibre-scraper",
     "MLC2": "lergassy/mercadolibre-products-scraper",
     "Meta2": "igolaizola/facebook-ad-library-scraper",
     "MLC": "jchame/mercadolibre-chile-scraper",
@@ -143,6 +146,11 @@ def inspect_actor(source, data, tier):
     check(
         {
             "MLC2": "mercadolibre.cl" in dump(props) and "chile" in doc,
+            "MLC3": "mercadolibre.cl" in doc and "chile" in doc
+            and "chile" in dump(props.get("country", {})).lower()
+            and bool(data.get("productUrls"))
+            and all(re.fullmatch(r"https://articulo\.mercadolibre\.cl/MLC-\d+-_JM", u)
+                    for u in data["productUrls"]),
             "Meta2": "country" in doc
             and "CL" in props.get("country", {}).get("enum", []),
             "MLC": "mercadolibre.cl" in doc,
@@ -343,10 +351,11 @@ def run_job(p, source):
     ds = run["defaultDatasetId"]
     items = api("datasets/" + ds + "/items?limit=100&clean=false")
     check(len(items) < 100, "Revisar paginación")
+    usable = any(i.get("type") not in ("error", "notice") for i in items)
     state = (
         "Completa"
-        if items and run["status"] == "SUCCEEDED"
-        else "Parcial" if items else "Fallida"
+        if usable and run["status"] == "SUCCEEDED"
+        else "Parcial" if usable else "Fallida"
     )
     cost = None  # conciliación posterior al cierre
     sql(
@@ -400,7 +409,7 @@ def archive(batch):
     rows = sql(
         """select e.*,coalesce((select jsonb_agg(payload_original order by indice_registro)
         from radar.registros_scraper r where r.ejecucion_id=e.ejecucion_id),'[]') items
-        from radar.ejecuciones e where starts_with(ejecucion_id,$1) order by fuente""",
+        from radar.ejecuciones e where ejecucion_id=$1 || fuente order by fuente""",
         batch + "-",
     )
     for x in rows:
@@ -503,6 +512,14 @@ def extract_signals(source, items):
                         i.get("trendsUrl", ""),
                         "90 días · Chile · sin períodos parciales",
                     ]
+                trend = interest(i["timeline"])
+                if trend:
+                    yield [
+                        "Días con interés detectable", len(trend["active"]), "días de 90",
+                        90, i.get("trendsUrl", ""),
+                        f'{trend["start"]} a {trend["end"]}. Medias de 30 días {trend["means"]}. '
+                        "Un cero puede reflejar volumen insuficiente.",
+                    ]
     if source == "TikTok":
         videos = {i["id"]: i for i in items if i.get("id")}
         views = [
@@ -517,7 +534,8 @@ def extract_signals(source, items):
                 "vistas",
                 len(views),
                 next(iter(videos.values())).get("webVideoUrl", ""),
-                "Proxy CL. País de la audiencia sin verificar",
+                f"El video más visto concentra {max(views)/sum(views):.1%} del total. Audiencia sin verificar"
+                if sum(views) else "Proxy CL. País de la audiencia sin verificar",
             ]
     if source.startswith("Meta"):
         ads = {i["ad_archive_id"]: i for i in items if i.get("ad_archive_id")}
@@ -531,6 +549,45 @@ def extract_signals(source, items):
                 str(len({i["page_id"] for i in ads.values() if i.get("page_id")}))
                 + " páginas distintas · filtro CL · sin atribución de ventas",
             ]
+
+
+def archived_details(batch, observations, evidence):
+    """Use only exact Chilean listing matches from completed follow-up jobs."""
+    rows = sql(
+        """select e.ejecucion_id, e.fecha_fin, r.payload_original
+           from radar.ejecuciones e join radar.registros_scraper r using(ejecucion_id)
+           where starts_with(e.ejecucion_id,$1) and e.fuente='MLC3'
+           and e.estado in ('Completa','Parcial') and e.parametros->>'mode'='product'
+           order by e.fecha_fin, r.indice_registro""", batch + "-D"
+    )
+    ids = {o[2]: o[1] for o in observations if o[4] == "Mercado Libre"}
+    details = {}
+    for row in rows:
+        i = row["payload_original"]
+        if isinstance(i, str):
+            i = json.loads(i)
+        sku = i.get("itemId")
+        if (sku not in ids or i.get("similarListing") or i.get("siteId") != "MLC"
+                or i.get("currency") != "CLP" or i.get("country") != "CL"):
+            continue
+        day = str(row["fecha_fin"])[:10]
+        details[sku] = dict(i, detail_day=day, detail_id=row["ejecucion_id"])
+        key = row["ejecucion_id"]
+        catalog = i.get("productId") or i.get("userProductId") or "no sé"
+        for field, label, unit in (
+            ("ratingCount", "Calificaciones", "calificaciones"),
+            ("reviewCount", "Reseñas", "reseñas"),
+            ("soldQuantity", "Contador de ventas", "unidades informadas"),
+        ):
+            value = i.get(field)
+            if type(value) not in (float, int):
+                continue
+            note = f'{i.get("brand")} · {catalog}. Puede agrupar ofertas de catálogo.'
+            if field == "soldQuantity":
+                note += " Precisión y período desconocidos."
+            evidence.append([f"{key}-{sku}-{field}", ids[sku], key, day, "Mercado Libre",
+                             "CL", label, str(value), value, unit, day, 1, i["url"], note])
+    return details
 
 
 def report(p, settings):
@@ -557,6 +614,7 @@ def report(p, settings):
     seen = set()
     counts = {}
     sales_products = []
+    listings = {}
     for x in rows:
         s = x["fuente"]
         source = {"MLC2": "Mercado Libre", "MLC": "Mercado Libre", "Meta2": "Meta"}.get(
@@ -564,7 +622,7 @@ def report(p, settings):
         )
         key = x["ejecucion_id"]
         day = p["checked"][:10]
-        items = [i for i in x["items"] if i.get("type") != "notice"]
+        items = [i for i in x["items"] if i.get("type") not in ("notice", "error")]
         used = duplicates = 0
         if source in ("Mercado Libre", "Falabella"):
             for i in items:
@@ -632,44 +690,8 @@ def report(p, settings):
                     sponsored, "Desconocido"
                 )
                 oid = key + "-" + pid
-                reported_sales = i.get("soldQuantity")
-                if not isinstance(reported_sales, (int, float)):
-                    reported_sales = i.get("sold_quantity")
-                if not isinstance(reported_sales, (int, float)):
-                    reported_sales = None
-                if source == "Mercado Libre":
-                    reason = (
-                        f"Mercado Libre: el actor reporta {reported_sales:,} unidades; "
-                        "reseñas no disponibles. La publicación está patrocinada y el "
-                        "valor requiere verificar si es exacto o un umbral."
-                        if reported_sales is not None
-                        else "Mercado Libre: precio observado; faltan ventas y reseñas verificables."
-                    )
-                    next_action = "Verificar el dato de unidades reportado y medir ventas/reseñas en una ficha orgánica comparable."
-                else:
-                    review_text = (
-                        f"{int(reviews)} reseñas" if isinstance(reviews, (int, float)) else "sin conteo de reseñas"
-                    )
-                    rating_text = (
-                        f", valoración {float(i['rating']):.2f}/5"
-                        if isinstance(i.get("rating"), (int, float)) else ""
-                    )
-                    reason = (
-                        f"Falabella: {review_text}{rating_text}; vendedor {seller or 'no identificado'}; "
-                        "la fuente no informa unidades vendidas."
-                    )
-                    if isinstance(reviews, (int, float)) and reviews > 0 and isinstance(i.get("rating"), (int, float)) and i["rating"] < 4:
-                        next_action = f"Leer las {int(reviews)} reseñas para identificar quejas y buscar ventas pareadas de Falabella."
-                    elif isinstance(reviews, (int, float)) and reviews > 0:
-                        next_action = f"Buscar ventas de esta ficha y comparables de Falabella; ya hay {int(reviews)} reseñas visibles."
-                    else:
-                        next_action = "Buscar ventas y reseñas de esta ficha en Falabella; aún no hay base para estimarlas."
-                product_state = "PENDIENTE DE VALIDACIÓN"
-                purchase_signal = (
-                    "ENTRAR" if product_state in ("CANDIDATO", "CANDIDATO PRIORITARIO")
-                    else "DESCARTAR" if product_state == "DESCARTADO"
-                    else "OBSERVAR"
-                )
+                listings[pid] = i
+                reported_sales = units(i)
                 out["Productos"].append(
                     [
                         pid,
@@ -686,13 +708,13 @@ def report(p, settings):
                         0,
                         0,
                         "BAJA",
-                        product_state,
-                        reason,
+                        "",
+                        "",
                         ("Publicación patrocinada; no usar para ranking orgánico" if sponsored is True
                          else "Publicación orgánica" if sponsored is False else "Patrocinio desconocido"),
-                        next_action,
                         "",
-                        purchase_signal,
+                        "",
+                        "",
                     ]
                 )
                 out["Observaciones"].append(
@@ -761,7 +783,7 @@ def report(p, settings):
                 used = n if source != "Trends" else 1
                 out["Evidencias"].append(
                     [
-                        key,
+                        key if metric != "Días con interés detectable" else key + "-90d",
                         "",
                         key,
                         day,
@@ -809,6 +831,24 @@ def report(p, settings):
                 f'USD · {x["actor_run_id"]} · dataset {x["dataset_id"]}',
             ]
         )
+    details = archived_details(p["id"], out["Observaciones"], out["Evidencias"])
+    order = prioritize(out["Productos"], {r[1]: r for r in out["Observaciones"]}, listings, details)
+    out["Productos"].sort(key=lambda p: order.index(p[0]))
+    for product in out["Productos"]:
+        pid = product[0]
+        detail = details.get(pid.removeprefix("Mer-"), {}) if pid.startswith("Mer-") else {}
+        revision_id = detail.get("detail_id", p["id"])
+        out["Evidencias"].append([
+            f"{revision_id}-revision-{pid}", pid, p["id"], product[3], product[8],
+            "CL", "Prioridad de revisión", product[15], product[20], "orden 1–5",
+            day, 1, product[21], f"{product[14]} · {product[17]} · revisión-1",
+        ])
+    for listing in sales_products:
+        if listing["plataforma"] == "Mercado Libre":
+            detail = details.get(listing["publicacion_id"], {})
+            if detail.get("reviewCount") is not None and listing["resenas"] is None:
+                listing["resenas"] = detail["reviewCount"]
+                listing["catalogo"] = True
     out["Estimación de ventas"] = estimate_sales(p["id"], sales_products, settings)
     total = (
         round(sum(x["costo_real_usd"] for x in rows), 8)
@@ -817,6 +857,7 @@ def report(p, settings):
     )
     out["resumen"] = dict(
         conteos=counts,
+        orden_revision=order,
         usd=total,
         clp=round(total * p["fx"]["valor"], 2) if total is not None else None,
         mediana_listados=statistics.median(prices) if prices else None,
@@ -845,7 +886,11 @@ def estimate_sales(batch, products, settings):
     latest = {}
     for row in history:
         item = row.get("payload_original", row)
-        sold, reviews = item.get("soldQuantity"), item.get("reviewCount")
+        if isinstance(item, str):
+            item = json.loads(item)
+        if item.get("soldQuantityExact") is not True or item.get("soldText"):
+            continue  # Un contador sin precisión documentada no calibra ventas.
+        sold, reviews = units(item), item.get("reviewCount")
         category, sku = item.get("categoryId") or item.get("domainId"), item.get("itemId")
         if (category and sku and isinstance(sold, (int, float)) and sold > 0
                 and isinstance(reviews, (int, float)) and reviews > 0):
@@ -871,6 +916,8 @@ def estimate_sales(batch, products, settings):
         low = median = high = ""
         if item["plataforma"] != "Mercado Libre":
             status = "Sin tasa de calibración propia de esta plataforma"
+        elif item.get("catalogo"):
+            status = "Reseñas de catálogo. Verificar correspondencia con la publicación"
         elif reviews is None:
             status = "Sin reseñas visibles"
         elif reviews <= 0:

@@ -8,6 +8,32 @@ El 15 de diciembre de 2026 se verificó la barrida CL-20261215-28319cda00f3 en C
 
 Productos incluye `señal_compra`, derivada del estado: ENTRAR para candidatos que pasan al Agente 02, OBSERVAR cuando falta validar evidencia y DESCARTAR solo con evidencia desfavorable suficiente. ENTRAR no autoriza compras. El Panel muestra los conteos y distingue señales de nicho de ventas atribuidas a una ficha.
 
+## Lectura del panel
+
+La parte superior contiene la interpretación fechada del piloto. El bloque
+de última revisión muestra hasta cinco publicaciones de la última barrida
+con prioridades añadidas a Evidencias. Los IDs de Productos son estables.
+Una nueva barrida añade observaciones y evidencia por ID sin reemplazar
+decisiones manuales. Al interpretar la nueva evidencia, revisar las
+decisiones vigentes y actualizar el resumen fechado desde Codex.
+
+La versión revisión-1 usa cinco prioridades. La primera reúne fichas
+con reseñas para leer o títulos idénticos entre tiendas y señal favorable.
+La segunda agrupa contadores positivos que deben verificarse. La tercera
+ordena las fichas con reseñas y nota inferior a 4 de 5. La cuarta reúne
+las demás con reseñas. La quinta indica información insuficiente.
+Se prioriza revisar textos disponibles y luego contadores positivos,
+cantidad de reseñas e ID. Las coincidencias de título son hipótesis.
+Cada publicación conserva su propia identidad.
+
+La metodología del piloto admite seguimiento con reseñas o contador
+positivo. Para ascender a candidato se requiere evaluación comercial
+separada. Con cobertura nula, la puntuación aparece como «no sé».
+Se excluyen de la calibración los contadores sin precisión acreditada.
+Una consulta de detalle MLC3 archivada se recupera solo con el mismo ID
+de publicación, sitio MLC y moneda CLP. Las consultas de detalle tienen
+sus propias filas de gasto y se suman al presupuesto de la barrida.
+
 ## Operación para Codex
 
 1. Leer drive.js y radar/barrida.py. En functions.exec cargar las funciones de drive.js como JavaScript de la herramienta. Proporcionar tools, ruta absoluta del repositorio y link_id de la cuenta Drive de Federico. Comprobar el nicho piloto en Configuración antes de usarlo y adaptar los filtros por nicho si existen reglas específicas.

@@ -8,13 +8,20 @@ async function publish({read, write, plan, output}) {
     "Rendimiento de fuentes":[1795823637,3,"ejecucion_id"],
     Ejecuciones:[64254373,0,"ejecucion_id"]
   }
+  const formulas = new WeakSet()
+  function calculated(formula) {
+    const field={formula}
+    formulas.add(field)
+    return field
+  }
   function cells(sheetId,rowIndex,columnIndex,line) {
-    const values=line.map(v=>({userEnteredValue:v&&typeof v==="object"&&v.formula?{formulaValue:v.formula}:typeof v==="number"?{numberValue:v}:{stringValue:String(v??"")}}))
+    const values=line.map(v=>({userEnteredValue:formulas.has(v)?{formulaValue:v.formula}:typeof v==="number"?{numberValue:v}:{stringValue:String(v??"")}}))
     return {updateCells:{start:{sheetId,rowIndex,columnIndex},rows:[{values}],fields:"userEnteredValue"}}
   }
   const names=output?Object.keys(tabs):["Ejecuciones"]
   async function snapshot(){
-    const results=await Promise.allSettled(names.map(name=>read(name,"A1:W")))
+    const lastColumn={Productos:"X","Rendimiento de fuentes":"N","Estimación de ventas":"Q"}
+    const results=await Promise.allSettled(names.map(name=>read(name,"A1:"+(lastColumn[name]||"W"))))
     return Object.fromEntries(results.map((x,i)=>{
       const name=names[i], [,key,header]=tabs[name]
       if(x.status!=="fulfilled"||x.value?.[0]?.[key]!==header) throw Error("Revisar encabezado "+name)
@@ -37,7 +44,11 @@ async function publish({read, write, plan, output}) {
         const targetRow=idx++
         if(name==="Productos"&&line.length>19){
           const rowNumber=targetRow+1
-          line[19]={formula:`=IF(O${rowNumber}="DESCARTADO";"DESCARTAR";IF(OR(O${rowNumber}="CANDIDATO";O${rowNumber}="CANDIDATO PRIORITARIO");"ENTRAR";"OBSERVAR"))`}
+          line[19]=calculated(`=IF(O${rowNumber}="DESCARTADO";"DESCARTAR";IF(OR(O${rowNumber}="CANDIDATO";O${rowNumber}="CANDIDATO PRIORITARIO");"ENTRAR";"OBSERVAR"))`)
+          if(line.length>=24){
+            line[22]=calculated(`=IF(AND(ISNUMBER(K${rowNumber});L${rowNumber}>0);ROUND(100*K${rowNumber}/L${rowNumber};1);"no sé")`)
+            line[23]=calculated(`=IF(T${rowNumber}="ENTRAR";"SI";"NO")`)
+          }
         }
         requests.push(cells(id,targetRow,0,line))
         existing.add(line[key])

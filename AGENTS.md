@@ -1162,6 +1162,27 @@ payloads originales de los scrapers.
 
 Incluye conteos visibles de ENTRAR, OBSERVAR y DESCARTAR, más una breve explicación. Define ENTRAR como derivación al Agente 02, nunca como autorización de compra. Resume las señales de fuentes a nivel de nicho y aclara cuando no puedan atribuirse a cada producto.
 
+### Lectura comercial del piloto
+
+Abre el informe con una sola decisión y una acción concreta. Compara el
+precio con una referencia identificada, explica la diferencia y vincula
+cada conclusión con su ficha. Para cada publicación registra qué aporta,
+qué impide avanzar y qué comprobación cambiaría la decisión. Cuando
+haya anuncios repetidos o un video concentre las vistas, explica cómo
+afectan la lectura del nicho. Separa los datos de una ficha de los de
+catálogo. Mantén separadas las calificaciones, las reseñas y las ventas.
+
+En el piloto aplica el orden de investigación de radar/decision.py
+(revisión-1). Un indicio favorable permite seguir investigando si se
+cumplen los criterios obligatorios. Respeta las secciones 10, 13 y 14.
+La prioridad de investigación y la puntuación comercial son independientes.
+Usa ENTRAR solo para candidatos preparados para el Agente 02.
+
+Al cerrar una barrida, verifica en Panel la revisión enlazada a Evidencias.
+Actualiza el resumen fechado con el análisis de la barrida cuando proceda.
+Conserva las decisiones manuales y el historial por ID. Comprueba fórmulas,
+enlaces, costos y conteos tras publicar.
+
 ### 01 — Configuración
 
 Parámetros comerciales y logísticos, nichos, fuentes,
