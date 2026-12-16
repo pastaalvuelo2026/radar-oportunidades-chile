@@ -769,11 +769,30 @@ competencia. No las unas por compartir una palabra del título.
 
 Usa `producto_id` estable por plataforma/sitio/ID de publicación y
 `familia_id` para el mismo modelo o catálogo y variante compatible.
-Entre plataformas, fusiona identidades solo con señales fuertes como GTIN,
-marca y modelo compatibles. Una similitud de título o imagen es una
-coincidencia probable, no una fusión automática. Si el uso o la variante
-no se puede resolver, conserva el registro, marca su clasificación como
-incierta y no mezcles sus métricas con otro grupo.
+No existe un ID universal que conecte directamente Mercado Libre,
+Falabella, TikTok y Meta. Conserva una clave de origen por registro, por
+ejemplo `MLC:itemId`, `Falabella:sku` o la URL/ID del contenido social,
+y enlázala con un `producto_id` interno estable solo cuando la identidad
+esté suficientemente respaldada.
+
+Entre plataformas, crea una coincidencia confirmada con GTIN/EAN exacto o
+con marca, modelo y variante compatibles corroborados. Usa categoría, uso,
+tamaño, capacidad, material y contenido del paquete para descartar falsos
+positivos. Una similitud de título, imagen o palabra clave genera solo una
+coincidencia probable que debe verificarse; no unas ni dedupliques esos
+registros automáticamente.
+
+TikTok y Meta suelen aportar señales de contenido o del nicho, no un ID
+de oferta. Vincula una publicación social a un producto concreto solo si
+la creatividad, marca/modelo, enlace o descripción permiten identificarlo.
+Si no, conserva la señal a nivel de nicho y no la atribuyas a un SKU.
+
+Registra el tipo y la confianza de cada vínculo. Agrega demanda, reseñas,
+ventas o precios a nivel de producto solo entre registros con identidad y
+variante compatibles. Si el vínculo no se puede confirmar, mantén las
+fuentes separadas y expresa la oportunidad como evidencia de nicho, no de
+ese producto específico. Si el uso o la variante no se puede resolver,
+conserva el registro y marca la clasificación como incierta.
 
 Utiliza cuando estén disponibles:
 
