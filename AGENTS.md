@@ -752,9 +752,28 @@ Distingue:
 2. Producto o variante.
 3. Familia de productos.
 
-Deduplica por plataforma e identificador de publicación.
+Deduplica por plataforma, sitio e identificador de publicación
+(itemId en Mercado Libre). El ID estable de una publicación no sustituye
+el identificador de producto o familia.
 
-Agrupa por catálogo y variante.
+Agrupa por ID de catálogo y variante únicamente cuando la relación esté
+presente en los datos o corroborada. Registra por separado publicación,
+vendedor, producto de catálogo y variante; varias ofertas pueden apuntar
+al mismo catálogo, pero siguen siendo publicaciones distintas.
+
+Antes de comparar o puntuar una consulta amplia, divide los resultados
+por categoría, uso y subnicho. Por ejemplo, una búsqueda de «espátulas»
+puede contener espátulas de construcción y de cocina: deben quedar en
+grupos separados, con sus propios comparables, precios, demanda y
+competencia. No las unas por compartir una palabra del título.
+
+Usa `producto_id` estable por plataforma/sitio/ID de publicación y
+`familia_id` para el mismo modelo o catálogo y variante compatible.
+Entre plataformas, fusiona identidades solo con señales fuertes como GTIN,
+marca y modelo compatibles. Una similitud de título o imagen es una
+coincidencia probable, no una fusión automática. Si el uso o la variante
+no se puede resolver, conserva el registro, marca su clasificación como
+incierta y no mezcles sus métricas con otro grupo.
 
 Utiliza cuando estén disponibles:
 
