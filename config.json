@@ -17,6 +17,7 @@
     "excluded_terms_by_niche": {"default": ["usado"]},
     "minimum_sale_price_clp": null,
     "comparable_group_min_sample": 5,
+    "sales_calibration_min_sample": 5,
     "possible_accessory_threshold": 0.25
   },
   "weights": {

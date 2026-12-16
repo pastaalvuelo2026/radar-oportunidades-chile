@@ -207,6 +207,7 @@ Parámetros comerciales configurables:
 - Términos excluidos por nicho. El valor inicial es únicamente «usado».
 - Precio mínimo de venta, sin restricción inicial.
 - Tamaño mínimo de la muestra comparable, inicialmente 5 productos equivalentes y editable.
+- Tamaño mínimo de calibración reseñas/ventas: 5 publicaciones comparables de Chile; editable, nunca menor que 5.
 
 Configuración logística:
 
@@ -884,7 +885,21 @@ como un umbral visible.
 
 No lo conviertas en una cifra exacta ni en ventas mensuales.
 
-No conviertas reseñas, visualizaciones o anuncios en ventas.
+No presentes reseñas, visualizaciones ni anuncios como ventas observadas. Solo estima unidades desde reseñas conforme a la metodología de la sección 11.1; conserva claramente separados ambos tipos de dato.
+
+### 11.1 Estimación orientativa de unidades desde reseñas
+
+Cuando una fuente no entregue ventas confiables, puedes calcular una estimación acumulada a partir de la tasa local de reseñas/unidades, siempre que existan observaciones chilenas pareadas de ambas métricas.
+
+- Calibra por separado cada plataforma. No mezcles Mercado Libre con Falabella, TikTok u otras fuentes.
+- Usa el mismo país, plataforma y categoría comparable. En Mercado Libre Chile exige `siteId=MLC` y la misma `categoryId` (o categoría equivalente documentada).
+- La unidad de calibración es una publicación distinta. Deduplica por plataforma e identificador y conserva la observación más reciente dentro de los últimos 12 meses.
+- Solo incluye publicaciones con unidades reportadas y conteo de reseñas numéricos, positivos y observados en la misma extracción. Los valores censurados o expresados como umbrales se identifican como tales y no se tratan como conteos exactos.
+- Requiere al menos 5 publicaciones chilenas pareadas por categoría. Excluye la publicación objetivo y la barrida actual de su propia calibración.
+- Calcula por publicación `unidades_reportadas / reseñas_visibles`; usa la mediana como tasa central y los percentiles 25 y 75 para un rango orientativo. Estimación acumulada = reseñas visibles de la publicación objetivo × tasa correspondiente.
+- Si falta una muestra suficiente, faltan reseñas, hay cero reseñas o la tasa no es comparable, deja vacías las cifras estimadas y registra la causa. No extrapoles con una tasa extranjera ni de otra categoría.
+- Registra tasa, muestra, plataforma, categoría, período, fórmula y fuente. Etiqueta la salida «estimación orientativa acumulada», nunca como ventas verificadas ni ventas mensuales. Advierte que la tasa de reseñas varía por producto y que el resultado no corrige el sesgo de reseñas.
+- Mantén en columnas separadas las unidades comunicadas por la fuente, las reseñas observadas y el rango estimado. La estimación no reemplaza el dato original ni debe alimentar automáticamente la puntuación de demanda como si fuera venta comprobada.
 
 ## 12. MOMENTO DE ENTRADA AL MERCADO
 
@@ -1213,6 +1228,10 @@ No sobrescribas información de otros agentes.
 - observaciones
 
 Agrega las observaciones sucesivas como filas nuevas.
+
+### Estimación de ventas
+
+Mantén una pestaña separada para unidades reportadas, reseñas visibles y estimación orientativa de ventas acumuladas. Incluye rango bajo/mediano/alto, tamaño de muestra calibrada, tasa, método y advertencias. No sobrescribas los datos originales ni las ediciones manuales.
 
 Conserva el historial de cada producto.
 

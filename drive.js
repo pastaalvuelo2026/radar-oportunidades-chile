@@ -4,6 +4,7 @@ async function publish({read, write, plan, output}) {
     Productos:[2002187118,0,"producto_id"],
     Evidencias:[1381999040,0,"evidencia_id"],
     Observaciones:[169834688,0,"observacion_id"],
+    "Estimación de ventas":[1666439512,0,"estimacion_id"],
     "Rendimiento de fuentes":[1795823637,3,"ejecucion_id"],
     Ejecuciones:[64254373,0,"ejecucion_id"]
   }

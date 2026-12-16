@@ -549,12 +549,14 @@ def report(p, settings):
             "Productos",
             "Evidencias",
             "Observaciones",
+            "Estimación de ventas",
             "Rendimiento de fuentes",
         )
     }
     prices = []
     seen = set()
     counts = {}
+    sales_products = []
     for x in rows:
         s = x["fuente"]
         source = {"MLC2": "Mercado Libre", "MLC": "Mercado Libre", "Meta2": "Meta"}.get(
@@ -663,7 +665,7 @@ def report(p, settings):
                         price,
                         "CLP",
                         "no sé",
-                        i.get("soldText") or "no sé",
+                        i.get("soldText") or i.get("soldQuantity") or i.get("sold_quantity") or "no sé",
                         reviews if reviews is not None else "no sé",
                         i.get("rating") or "no sé",
                         i.get("shippingText") or "no sé",
@@ -672,6 +674,24 @@ def report(p, settings):
                         p["query"],
                     ]
                 )
+                if source in ("Mercado Libre", "Falabella"):
+                    reported_sales = i.get("soldQuantity")
+                    if not isinstance(reported_sales, (int, float)):
+                        reported_sales = i.get("sold_quantity")
+                    if not isinstance(reported_sales, (int, float)):
+                        reported_sales = None
+                    sales_products.append(
+                        {
+                            "producto_id": pid,
+                            "publicacion_id": str(sku),
+                            "plataforma": source,
+                            "categoria_id": i.get("categoryId") or i.get("domainId") or i.get("category_path"),
+                            "producto": title,
+                            "resenas": reviews if isinstance(reviews, (int, float)) else None,
+                            "ventas_reportadas": reported_sales,
+                            "url": link,
+                        }
+                    )
                 note = ad
                 if source == "Falabella":
                     note += " · lista / internet / CMR " + " / ".join(
@@ -753,6 +773,7 @@ def report(p, settings):
                 f'USD · {x["actor_run_id"]} · dataset {x["dataset_id"]}',
             ]
         )
+    out["Estimación de ventas"] = estimate_sales(p["id"], sales_products, settings)
     total = (
         round(sum(x["costo_real_usd"] for x in rows), 8)
         if all(isinstance(x["costo_real_usd"], (float, int)) for x in rows)
@@ -765,6 +786,80 @@ def report(p, settings):
         mediana_listados=statistics.median(prices) if prices else None,
     )
     return out
+
+
+def estimate_sales(batch, products, settings):
+    """Estimate cumulative sales only from paired Chilean listing data."""
+    import statistics
+
+    if not products:
+        return []
+    # Calibration stays within Mercado Libre Chile and the exact listing category.
+    history = sql(
+        """select r.payload_original from radar.ejecuciones e
+        join radar.registros_scraper r on r.ejecucion_id=e.ejecucion_id
+        where e.fuente in ('MLC','MLC2') and e.estado in ('Completa','Parcial')
+        and e.fecha_inicio >= now()-interval '365 days'
+        and e.ejecucion_id not like $1
+        and r.payload_original->>'type'='product'
+        and r.payload_original->>'siteId'='MLC'
+        and r.payload_original->>'itemId' is not null""",
+        batch + "-%",
+    )
+    latest = {}
+    for row in history:
+        item = row.get("payload_original", row)
+        sold, reviews = item.get("soldQuantity"), item.get("reviewCount")
+        category, sku = item.get("categoryId") or item.get("domainId"), item.get("itemId")
+        if (category and sku and isinstance(sold, (int, float)) and sold > 0
+                and isinstance(reviews, (int, float)) and reviews > 0):
+            stamp = item.get("scrapedAt") or ""
+            key = (str(category), str(sku))
+            if key not in latest or stamp > latest[key][0]:
+                latest[key] = (stamp, float(sold) / float(reviews))
+    min_sample = max(
+        5,
+        int(settings.get("muestra_minima_calibracion_ventas")
+            or settings.get("sales_calibration_min_sample") or 5),
+    )
+    result = []
+    for item in products:
+        reviews = item["resenas"]
+        category = str(item["categoria_id"] or "")
+        rates = [
+            rate for (cal_category, listing), (_, rate) in latest.items()
+            if cal_category == category and listing != item["publicacion_id"]
+        ] if item["plataforma"] == "Mercado Libre" else []
+        n = len(rates)
+        ratio = round(statistics.median(rates), 3) if n >= min_sample else ""
+        low = median = high = ""
+        if item["plataforma"] != "Mercado Libre":
+            status = "Sin tasa de calibración propia de esta plataforma"
+        elif reviews is None:
+            status = "Sin reseñas visibles"
+        elif reviews <= 0:
+            status = "Sin reseñas suficientes"
+        elif n < min_sample:
+            status = "Sin calibración chilena suficiente"
+        else:
+            quartiles = statistics.quantiles(rates, n=4, method="inclusive")
+            low = round(max(0, reviews * quartiles[0]))
+            median = round(max(0, reviews * statistics.median(rates)))
+            high = round(max(0, reviews * quartiles[2]))
+            status = "Estimación orientativa"
+        result.append(
+            [
+                batch + "-" + item["producto_id"], batch, item["producto_id"],
+                item["plataforma"], category or "no sé", item["producto"],
+                item["ventas_reportadas"] if item["ventas_reportadas"] is not None else "",
+                reviews if reviews is not None else "no sé", n if category else 0, ratio,
+                low, median, high, status,
+                "Reseñas visibles × mediana histórica de unidades reportadas por reseña; Chile, misma categoría y Mercado Libre",
+                "Estimación acumulada, no ventas mensuales. La fuente puede reportar ventas por tramos; no equivale a unidades verificadas ni corrige el sesgo de reseñas.",
+                item["url"],
+            ]
+        )
+    return result
 
 
 PRIMARY = ("MLC2", "Falabella", "Trends", "TikTok", "Meta2")
