@@ -1,29 +1,11 @@
 {
   "version": "v1",
-  "fuente_tarifas": "API de Apify consultada el 2026-12-16T23:01:26Z; instantánea informativa, no usar como tarifa vigente de ejecución.",
+  "fuente_tarifas": "API Apify consultada el 2026-12-17; los precios se reconsultan antes de cada ejecución.",
   "regla": "Todos los actores requieren tarifa vigente y validación estática/dinámica antes de usarse en v1.",
   "actores": [
     {
       "actor_id": "jchame/mercadolibre-chile-scraper",
       "clave": "MLC",
-      "plataforma": "mercadolibre_cl",
-      "rol": "principal",
-      "principal_o_respaldo": "principal",
-      "validado": false,
-      "contrato_pasa": null,
-      "fecha_validacion_estatica": null,
-      "fecha_prueba_dinamica": null,
-      "campos_minimos_cubiertos": [],
-      "campos_esperados_por_codigo": ["itemId", "title", "price", "currency", "site_id", "seller_id", "soldText", "reviewCount", "url"],
-      "tarifa_consultada_en": "2026-12-16T23:01:26Z",
-      "plan_consultado": "FREE",
-      "tarifas_usd": [{"evento": "apify-default-dataset-item", "unidad": "publicacion", "precio": 0.0015}],
-      "url_tarifas": "https://apify.com/jchame/mercadolibre-chile-scraper/pricing",
-      "notas": "Historial piloto observado: 1 ejecución completa y 2 fallidas. No constituye validación de contrato."
-    },
-    {
-      "actor_id": "lergassy/mercadolibre-products-scraper",
-      "clave": "MLC2",
       "plataforma": "mercadolibre_cl",
       "rol": "respaldo",
       "principal_o_respaldo": "respaldo",
@@ -32,16 +14,115 @@
       "fecha_validacion_estatica": null,
       "fecha_prueba_dinamica": null,
       "campos_minimos_cubiertos": [],
-      "campos_esperados_por_codigo": ["itemId", "title", "price", "currency", "siteId", "seller", "soldQuantity", "reviewCount", "url"],
+      "campos_esperados_por_codigo": [
+        "itemId",
+        "title",
+        "price",
+        "currency",
+        "site_id",
+        "seller_id",
+        "soldText",
+        "reviewCount",
+        "url"
+      ],
       "tarifa_consultada_en": "2026-12-16T23:01:26Z",
       "plan_consultado": "FREE",
       "tarifas_usd": [
-        {"evento": "product", "unidad": "resultado", "precio": 0.0025},
-        {"evento": "product_detail", "unidad": "detalle", "precio": 0.025},
-        {"evento": "review", "unidad": "reseña", "precio": 0.001}
+        {
+          "evento": "apify-default-dataset-item",
+          "unidad": "publicacion",
+          "precio": 0.0015
+        }
+      ],
+      "url_tarifas": "https://apify.com/jchame/mercadolibre-chile-scraper/pricing",
+      "notas": "Historial piloto observado: 1 ejecución completa y 2 fallidas. No constituye validación de contrato."
+    },
+    {
+      "actor_id": "lergassy/mercadolibre-products-scraper",
+      "clave": "MLC2",
+      "plataforma": "mercadolibre_cl",
+      "rol": "principal",
+      "principal_o_respaldo": "principal",
+      "validado": true,
+      "contrato_pasa": true,
+      "fecha_validacion_estatica": null,
+      "fecha_prueba_dinamica": null,
+      "campos_minimos_cubiertos": [
+        "itemId",
+        "title",
+        "price",
+        "currency",
+        "siteId",
+        "country",
+        "url",
+        "soldQuantity",
+        "rating",
+        "reviewCount",
+        "seller",
+        "categoryId",
+        "position"
+      ],
+      "campos_esperados_por_codigo": [
+        "itemId",
+        "title",
+        "price",
+        "currency",
+        "siteId",
+        "seller",
+        "soldQuantity",
+        "reviewCount",
+        "url"
+      ],
+      "tarifa_consultada_en": "2026-12-17T10:16:47Z",
+      "plan_consultado": "FREE",
+      "tarifas_usd": [
+        {
+          "evento": "product",
+          "unidad": "resultado",
+          "precio": 0.0025
+        },
+        {
+          "evento": "product_detail",
+          "unidad": "detalle",
+          "precio": 0.025
+        },
+        {
+          "evento": "review",
+          "unidad": "resena",
+          "precio": 0.001
+        }
       ],
       "url_tarifas": "https://apify.com/lergassy/mercadolibre-products-scraper/pricing",
-      "notas": "Historial piloto observado: 1 completa y 1 fallida. No constituye validación de contrato."
+      "notas": "Historial piloto observado: 1 completa y 1 fallida. No constituye validación de contrato.",
+      "fecha_validacion_dinamica": "2026-12-17T10:19:13Z",
+      "pricing_model": "PAY_PER_EVENT",
+      "version_actor": "0.1.153",
+      "fx_consultado": {
+        "proveedor": "open.er-api.com",
+        "usd_clp": 1019.247612,
+        "actualizado_en": "2026-12-17T00:02:32Z"
+      },
+      "resultado_validacion_3b": {
+        "corridas_formales": 2,
+        "resultados_locales_clp": 5,
+        "contract_passing_items": [
+          5,
+          5
+        ],
+        "contract_ratio": [
+          1.0,
+          1.0
+        ],
+        "schema_stable": true,
+        "schema_field_count": 41,
+        "costo_formal_clp": 25.48,
+        "costo_prueba_diagnostica_clp": 7.64,
+        "run_ids": [
+          "Sc5V3s7bDhEEIkbuG",
+          "HYczIlPgJzKEYdAdY"
+        ],
+        "nota": "En plan FREE, maxItems del actor se duplica a 10 para obtener 5 productos útiles."
+      }
     },
     {
       "actor_id": "sourabhbgp/mercadolibre-scraper",
@@ -54,13 +135,37 @@
       "fecha_validacion_estatica": null,
       "fecha_prueba_dinamica": null,
       "campos_minimos_cubiertos": [],
-      "campos_esperados_por_codigo": ["itemId", "siteId", "currency", "country", "productId", "userProductId", "ratingCount", "reviewCount", "soldQuantity", "brand", "url"],
+      "campos_esperados_por_codigo": [
+        "itemId",
+        "siteId",
+        "currency",
+        "country",
+        "productId",
+        "userProductId",
+        "ratingCount",
+        "reviewCount",
+        "soldQuantity",
+        "brand",
+        "url"
+      ],
       "tarifa_consultada_en": "2026-12-16T23:01:26Z",
       "plan_consultado": "FREE",
       "tarifas_usd": [
-        {"evento": "search-result", "unidad": "resultado", "precio": 0.002},
-        {"evento": "search-start", "unidad": "inicio_busqueda", "precio": 0.005},
-        {"evento": "search-details", "unidad": "detalle", "precio": 0.002}
+        {
+          "evento": "search-result",
+          "unidad": "resultado",
+          "precio": 0.002
+        },
+        {
+          "evento": "search-start",
+          "unidad": "inicio_busqueda",
+          "precio": 0.005
+        },
+        {
+          "evento": "search-details",
+          "unidad": "detalle",
+          "precio": 0.002
+        }
       ],
       "url_tarifas": "https://apify.com/sourabhbgp/mercadolibre-scraper/pricing",
       "notas": "Historial piloto observado: 2 ejecuciones completas. Se usa como actor de detalle por ID en v1; cobertura por validar."
@@ -71,20 +176,111 @@
       "plataforma": "mercadolibre_cl",
       "rol": "resenas",
       "principal_o_respaldo": "enriquecimiento",
-      "validado": false,
-      "contrato_pasa": null,
+      "validado": true,
+      "contrato_pasa": true,
       "fecha_validacion_estatica": null,
-      "fecha_prueba_dinamica": null,
-      "campos_minimos_cubiertos": [],
-      "campos_esperados_por_codigo": ["product_id", "review_id", "date", "has_text", "text", "review_site", "review_item_id", "rating"],
-      "tarifa_consultada_en": "2026-12-16T23:01:26Z",
+      "fecha_prueba_dinamica": "2026-12-17T10:46:32.734604+00:00",
+      "campos_minimos_cubiertos": [
+        "ai_summary",
+        "ai_summary_status",
+        "ai_summary_updated",
+        "attribute_ratings",
+        "date",
+        "date_text",
+        "has_text",
+        "input",
+        "is_translated",
+        "likes",
+        "note",
+        "original_text",
+        "photos",
+        "photos_count",
+        "product_id",
+        "product_photos_count",
+        "product_rating",
+        "product_ratings_count",
+        "product_reviews_count",
+        "product_url",
+        "product_videos_count",
+        "rating",
+        "record_type",
+        "review_catalog_id",
+        "review_id",
+        "review_item_id",
+        "review_site",
+        "reviewer_country",
+        "reviews_read",
+        "rows_delivered",
+        "scraped_at",
+        "site",
+        "source_list",
+        "stars_1",
+        "stars_2",
+        "stars_3",
+        "stars_4",
+        "stars_5",
+        "status",
+        "text",
+        "variant",
+        "verdict",
+        "videos",
+        "videos_count"
+      ],
+      "campos_esperados_por_codigo": [
+        "product_id",
+        "review_id",
+        "date",
+        "has_text",
+        "text",
+        "review_site",
+        "review_item_id",
+        "rating"
+      ],
+      "tarifa_consultada_en": "2026-12-17T10:44:53.982184+00:00",
       "plan_consultado": "FREE",
       "tarifas_usd": [
-        {"evento": "review", "unidad": "reseña_con_texto", "precio": 0.00425},
-        {"evento": "start", "unidad": "inicio_con_reseñas_cobradas", "precio": 0.0023}
+        {
+          "evento": "review",
+          "unidad": "resena_con_texto",
+          "precio": 0.00425
+        },
+        {
+          "evento": "start",
+          "unidad": "inicio",
+          "precio": 0.0023
+        }
       ],
       "url_tarifas": "https://apify.com/hyperbach/mercadolibre-reviews-scraper/pricing",
-      "notas": "Historial piloto observado: 1 ejecución completa. Debe validar fechas individuales y el alcance de cada reseña."
+      "notas": "Validación dinámica Fase 3b: 2 corridas estables, 16 reseñas individuales fechadas MLC por corrida; enriquecimiento E2E con 21 filas, 11 reseñas con review_item_id coincidente en publicaciones de la muestra y 5 reseñas de una entrada de catálogo sin atribución (confianza 0). Costo de validación CLP 143.30; enriquecimiento CLP 71.65. Sin estimar ventas.",
+      "version_actor": "0.1.12",
+      "pricing_model": "PAY_PER_EVENT",
+      "fx_consultado": {
+        "proveedor": "open.er-api.com",
+        "usd_clp": 1019.247612,
+        "actualizado_en": "2026-12-17T00:02:32+00:00"
+      },
+      "resultado_validacion_3b": {
+        "corridas_formales": 2,
+        "resultados_individuales_fecha_MLC": [
+          16,
+          16
+        ],
+        "contract_ratio": [
+          1.0,
+          1.0
+        ],
+        "schema_estable": true,
+        "costo_formal_clp": 143.3,
+        "run_ids": [
+          "qBfvqzpdjocsTzJwX",
+          "ntQBr5pFi9wnH6kRe"
+        ],
+        "nota": "Dos datasets pagados ya existentes fueron reevaluados con el parser corregido (product_id snake_case): 16 reseñas individuales fechadas MLC por corrida, contrato aprobado, esquema estable. La primera evaluación había fallado por esperar productId camelCase; no se repitieron runs.",
+        "contract_pasa_reevaluado": [
+          true,
+          true
+        ]
+      }
     },
     {
       "actor_id": "kareninatech/falabella-scraper",
@@ -92,17 +288,72 @@
       "plataforma": "falabella_cl",
       "rol": "principal",
       "principal_o_respaldo": "principal",
-      "validado": false,
-      "contrato_pasa": null,
+      "validado": true,
+      "contrato_pasa": true,
       "fecha_validacion_estatica": null,
       "fecha_prueba_dinamica": null,
-      "campos_minimos_cubiertos": [],
-      "campos_esperados_por_codigo": ["url", "name", "price_clp", "sku_id", "id", "seller_name", "review_count", "availability"],
-      "tarifa_consultada_en": "2026-12-16T23:01:26Z",
+      "campos_minimos_cubiertos": [
+        "id",
+        "product_id",
+        "sku_id",
+        "name",
+        "url",
+        "price_clp",
+        "seller_id",
+        "seller_name",
+        "availability",
+        "in_stock",
+        "review_count"
+      ],
+      "campos_esperados_por_codigo": [
+        "url",
+        "name",
+        "price_clp",
+        "sku_id",
+        "id",
+        "seller_name",
+        "review_count",
+        "availability"
+      ],
+      "tarifa_consultada_en": "2026-12-17T10:21:05Z",
       "plan_consultado": "FREE",
-      "tarifas_usd": [{"evento": "apify-default-dataset-item", "unidad": "resultado", "precio": 0.0012}],
+      "tarifas_usd": [
+        {
+          "evento": "apify-default-dataset-item",
+          "unidad": "resultado",
+          "precio": 0.0012
+        }
+      ],
       "url_tarifas": "https://apify.com/kareninatech/falabella-scraper/pricing",
-      "notas": "Historial piloto observado: 3 ejecuciones completas. No hay respaldo validado declarado."
+      "notas": "Historial piloto observado: 3 ejecuciones completas. No hay respaldo validado declarado.",
+      "fecha_validacion_dinamica": "2026-12-17T10:22:04Z",
+      "pricing_model": "PAY_PER_EVENT",
+      "version_actor": "0.1.4",
+      "fx_consultado": {
+        "proveedor": "open.er-api.com",
+        "usd_clp": 1019.247612,
+        "actualizado_en": "2026-12-17T00:02:32Z"
+      },
+      "resultado_validacion_3b": {
+        "corridas_formales": 2,
+        "resultados_chile_clp": 5,
+        "contract_passing_items": [
+          5,
+          5
+        ],
+        "contract_ratio": [
+          1.0,
+          1.0
+        ],
+        "schema_stable": true,
+        "schema_field_count": 76,
+        "costo_formal_clp": 12.24,
+        "run_ids": [
+          "pgGIwqrW2sI1dCXru",
+          "mShTsItEXrHHhSKsc"
+        ],
+        "nota": "URLs de Chile usan host falabella.com con ruta /falabella-cl/; no utilizan dominio .cl."
+      }
     },
     {
       "actor_id": "tenfoldfleet/google-trends-scraper",
@@ -115,12 +366,27 @@
       "fecha_validacion_estatica": null,
       "fecha_prueba_dinamica": null,
       "campos_minimos_cubiertos": [],
-      "campos_esperados_por_codigo": ["geo", "timeline", "date", "value", "isPartial", "trendsUrl"],
+      "campos_esperados_por_codigo": [
+        "geo",
+        "timeline",
+        "date",
+        "value",
+        "isPartial",
+        "trendsUrl"
+      ],
       "tarifa_consultada_en": "2026-12-16T23:01:26Z",
       "plan_consultado": "FREE",
       "tarifas_usd": [
-        {"evento": "keyword", "unidad": "termino_geo_periodo", "precio": 0.004},
-        {"evento": "apify-actor-start", "unidad": "inicio_por_gb_minimo_uno", "precio": 0.00005}
+        {
+          "evento": "keyword",
+          "unidad": "termino_geo_periodo",
+          "precio": 0.004
+        },
+        {
+          "evento": "apify-actor-start",
+          "unidad": "inicio_por_gb_minimo_uno",
+          "precio": 5e-05
+        }
       ],
       "url_tarifas": "https://apify.com/tenfoldfleet/google-trends-scraper/pricing",
       "notas": "Historial piloto observado: 3 ejecuciones completas. Debe validar comparabilidad y cobertura CL."
@@ -136,13 +402,29 @@
       "fecha_validacion_estatica": null,
       "fecha_prueba_dinamica": null,
       "campos_minimos_cubiertos": [],
-      "campos_esperados_por_codigo": ["id", "playCount", "webVideoUrl"],
+      "campos_esperados_por_codigo": [
+        "id",
+        "playCount",
+        "webVideoUrl"
+      ],
       "tarifa_consultada_en": "2026-12-16T23:01:26Z",
       "plan_consultado": "FREE",
       "tarifas_usd": [
-        {"evento": "result", "unidad": "video", "precio": 0.0037},
-        {"evento": "scrape-as-in-country", "unidad": "resultado_si_aplica", "precio": 0.0013},
-        {"evento": "actor-start", "unidad": "inicio", "precio": 0.001}
+        {
+          "evento": "result",
+          "unidad": "video",
+          "precio": 0.0037
+        },
+        {
+          "evento": "scrape-as-in-country",
+          "unidad": "resultado_si_aplica",
+          "precio": 0.0013
+        },
+        {
+          "evento": "actor-start",
+          "unidad": "inicio",
+          "precio": 0.001
+        }
       ],
       "url_tarifas": "https://apify.com/clockworks/tiktok-scraper/pricing",
       "notas": "Historial piloto observado: 3 ejecuciones completas. Vistas no prueban ventas ni país de audiencia."
@@ -158,12 +440,23 @@
       "fecha_validacion_estatica": null,
       "fecha_prueba_dinamica": null,
       "campos_minimos_cubiertos": [],
-      "campos_esperados_por_codigo": ["ad_archive_id", "page_id"],
+      "campos_esperados_por_codigo": [
+        "ad_archive_id",
+        "page_id"
+      ],
       "tarifa_consultada_en": "2026-12-16T23:01:26Z",
       "plan_consultado": "FREE",
       "tarifas_usd": [
-        {"evento": "apify-actor-start", "unidad": "inicio", "precio": 0.005},
-        {"evento": "apify-default-dataset-item", "unidad": "anuncio", "precio": 0.0004}
+        {
+          "evento": "apify-actor-start",
+          "unidad": "inicio",
+          "precio": 0.005
+        },
+        {
+          "evento": "apify-default-dataset-item",
+          "unidad": "anuncio",
+          "precio": 0.0004
+        }
       ],
       "url_tarifas": "https://apify.com/rastriq/fb-adlibrary-scraper/pricing",
       "notas": "Historial piloto observado: 3 ejecuciones fallidas. No constituye validación de contrato."
@@ -179,13 +472,28 @@
       "fecha_validacion_estatica": null,
       "fecha_prueba_dinamica": null,
       "campos_minimos_cubiertos": [],
-      "campos_esperados_por_codigo": ["ad_archive_id", "page_id"],
+      "campos_esperados_por_codigo": [
+        "ad_archive_id",
+        "page_id"
+      ],
       "tarifa_consultada_en": "2026-12-16T23:01:26Z",
       "plan_consultado": "FREE",
       "tarifas_usd": [
-        {"evento": "apify-default-dataset-item", "unidad": "anuncio", "precio": 0.00075},
-        {"evento": "apify-actor-start", "unidad": "inicio", "precio": 0.0075},
-        {"evento": "fetch-detail", "unidad": "detalle", "precio": 0.00075}
+        {
+          "evento": "apify-default-dataset-item",
+          "unidad": "anuncio",
+          "precio": 0.00075
+        },
+        {
+          "evento": "apify-actor-start",
+          "unidad": "inicio",
+          "precio": 0.0075
+        },
+        {
+          "evento": "fetch-detail",
+          "unidad": "detalle",
+          "precio": 0.00075
+        }
       ],
       "url_tarifas": "https://apify.com/igolaizola/facebook-ad-library-scraper/pricing",
       "notas": "Historial piloto observado: 1 ejecución completa. No constituye validación de contrato."
@@ -201,10 +509,20 @@
       "fecha_validacion_estatica": null,
       "fecha_prueba_dinamica": null,
       "campos_minimos_cubiertos": [],
-      "campos_esperados_por_codigo": ["organicResults", "searchPage", "url"],
+      "campos_esperados_por_codigo": [
+        "organicResults",
+        "searchPage",
+        "url"
+      ],
       "tarifa_consultada_en": "2026-12-16T23:01:26Z",
       "plan_consultado": "FREE",
-      "tarifas_usd": [{"evento": "search-page-scraped", "unidad": "pagina", "precio": 0.0045}],
+      "tarifas_usd": [
+        {
+          "evento": "search-page-scraped",
+          "unidad": "pagina",
+          "precio": 0.0045
+        }
+      ],
       "url_tarifas": "https://apify.com/apify/google-search-scraper/pricing",
       "notas": "Historial piloto observado: 1 ejecución parcial. No sustituye evidencia de marketplace ni demanda comercial."
     }
@@ -212,5 +530,6 @@
   "costos_plataforma_usd_por_unidad": {
     "proxy_residencial_transfer_gbyte": 8,
     "nota": "Tarifa consultada en la cuenta Apify nivel FREE el 2026-12-16; la ejecución debe consultar precio vigente y volumen real."
-  }
+  },
+  "regla_fase_3b": "Lergassy principal ML; Jchame fallback de ML; KareninaTech principal Falabella. La validación de contrato se ejecuta por el flujo de validación, luego se aplica el gate normal."
 }

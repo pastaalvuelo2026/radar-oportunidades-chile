@@ -55,7 +55,11 @@ class ResolutionTests(unittest.TestCase):
 class CascadeTests(unittest.TestCase):
     def test_live_unvalidated_registry_blocks_without_runner_call(self):
         runner = Mock()
-        result = run_platform_search("mercadolibre_cl", "x", registry=load_actor_registry(), runner=runner)
+        registry = copy.deepcopy(load_actor_registry())
+        for actor in registry["actores"]:
+            actor["validado"] = False
+            actor["contrato_pasa"] = False
+        result = run_platform_search("mercadolibre_cl", "x", registry=registry, runner=runner)
         self.assertEqual(result.status, "bloqueado")
         runner.assert_not_called()
 

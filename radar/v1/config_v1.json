@@ -89,13 +89,18 @@
   "calibracion_ventas": "sin_calibrar_v1",
   "estimacion_ventas": "no_disponible_v1",
   "validacion_actores": {
-    "cap_por_actor_clp": 300,
-    "limite_total_setup_clp": 1500,
+    "cap_por_actor_clp": 800,
+    "limite_total_setup_clp": 2000,
     "max_items_por_corrida": 5,
     "corridas_dinamicas": 2,
     "verificar_costo_antes_de_cada_prueba": true,
     "incluir_proxy_y_tipo_cambio": true,
-    "si_excede": "validacion_pendiente_presupuesto"
+    "si_excede": "validacion_pendiente_presupuesto",
+    "override_por_actor_extra_clp": 200,
+    "cap_efectivo_por_actor_clp": 1000,
+    "override_requiere_ok_chat": true,
+    "override_expira_horas": 24,
+    "overrides_temporales": []
   },
   "presupuesto": {
     "tope_barrida_clp": 3000,
@@ -104,8 +109,19 @@
       "shortlist": 1000,
       "validacion": 1500
     },
+    "fase_actual": "3b",
+    "tope_fase_actual_clp": 2000,
+    "topes_fase_clp": {
+      "3b": 2000,
+      "3c": 1500,
+      "4": 1000
+    },
+    "tope_global_v1_clp": 4500,
+    "pausar_al_porcentaje_fase": 80,
+    "pausar_si_costo_real_vs_estimado_pct": 50,
     "control_activo": true,
-    "nota": "Gasto típico observado bajo el tope; el freno de presupuesto se mantiene activo."
+    "margen_estimacion": 0.5,
+    "nota": "El límite global y los topes de fase son acumulativos; no ejecutar si se supera cualquiera."
   },
   "reuse_windows_dias": {
     "listing_estructura": 7,

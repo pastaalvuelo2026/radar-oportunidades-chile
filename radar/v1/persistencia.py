@@ -252,3 +252,61 @@ class PostgresRepository:
             investigation_state = {"ok": "completa", "parcial": "parcial", "fallo": "fallida", "detenida_presupuesto": "detenida_presupuesto"}.get(snapshot.get("estado", "ok"), "parcial")
             cur.execute("UPDATE radar_v1.investigaciones SET estado = %s, actualizada_en = now(), finalizada_en = now() WHERE investigacion_id = %s", (investigation_state, investigation_id))
         return {"snapshot_id": snapshot_id, "ejecuciones": execution_ids, "registros_raw": len(raw_ids), "observaciones": len(observations)}
+
+    def current_spend(self) -> dict[str, float]:
+        """Gasto registrado total; incluye validaciones y runs productivos v1."""
+        with self._connection() as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT coalesce((SELECT sum(costo_real_clp) FROM radar_v1.actores_validacion_costos), 0), "
+                "coalesce((SELECT sum(costo_real_clp) FROM radar_v1.ejecuciones_v1), 0)"
+            )
+            validation, executions = cur.fetchone()
+            validation, executions = float(validation or 0), float(executions or 0)
+            return {"validaciones_clp": validation, "ejecuciones_clp": executions,
+                    "global_clp": round(validation + executions, 2)}
+
+    def phase_spend(self, fase: str) -> float:
+        with self._connection() as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT coalesce((SELECT sum(costo_real_clp) FROM radar_v1.actores_validacion_costos "
+                "WHERE tarifa_consultada->>'fase' = %s), 0) + "
+                "coalesce((SELECT sum(costo_real_clp) FROM radar_v1.ejecuciones_v1 "
+                "WHERE tarifa_consultada->>'fase' = %s), 0)", (fase, fase)
+            )
+            return float(cur.fetchone()[0] or 0)
+
+    def actor_spend(self, actor_id: str) -> float:
+        with self._connection() as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT coalesce((SELECT sum(costo_real_clp) FROM radar_v1.actores_validacion_costos WHERE actor_id = %s), 0) + "
+                "coalesce((SELECT sum(costo_real_clp) FROM radar_v1.ejecuciones_v1 WHERE actor_id = %s), 0)",
+                (actor_id, actor_id)
+            )
+            return float(cur.fetchone()[0] or 0)
+
+    def record_validation_pending(self, *, actor_id: str, attempt: int, quote: dict,
+                                  estimated_clp: float, fase: str = "3b") -> str:
+        """Audita la intención antes de iniciar un run pagado."""
+        with self._connection() as conn, conn.cursor() as cur:
+            quote = {**quote, "fase": fase}
+            cur.execute(
+                "INSERT INTO radar_v1.actores_validacion_costos "
+                "(actor_id, corrida_numero, estado, tarifa_consultada, costo_estimado_clp, resultado_contrato, motivo) "
+                "VALUES (%s, %s, 'pendiente', %s::jsonb, %s, %s::jsonb, %s) RETURNING validacion_costo_id::text",
+                (actor_id, attempt, _json(quote), estimated_clp,
+                 _json({"fase": fase, "override_usuario_aprobado": False}), "run pendiente"),
+            )
+            return cur.fetchone()[0]
+
+    def finish_validation(self, validation_id: str, *, state: str, actual_clp: float | None,
+                           run_id: str | None, contract: dict, reason: str | None = None) -> None:
+        """Cierra una auditoría conservando el detalle de contrato en JSONB."""
+        if state not in {"ejecutada", "fallida", "aprobada", "rechazada", "validacion_pendiente_presupuesto"}:
+            raise ValueError(f"Estado de validación no permitido: {state}")
+        with self._connection() as conn, conn.cursor() as cur:
+            cur.execute(
+                "UPDATE radar_v1.actores_validacion_costos SET estado = %s, costo_real_clp = %s, run_id = %s, "
+                "resultado_contrato = %s::jsonb, motivo = %s, validado_en = CASE WHEN %s = 'aprobada' THEN now() ELSE NULL END "
+                "WHERE validacion_costo_id = %s",
+                (state, actual_clp, run_id, _json(contract), reason, state, validation_id),
+            )
