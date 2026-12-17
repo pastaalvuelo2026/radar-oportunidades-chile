@@ -198,6 +198,11 @@ class ActorValidator:
             )
             if not budget_reservation.get("created"):
                 raise BudgetStop(f"validacion_pendiente_presupuesto: {budget_reservation.get('razon')}")
+            # A contract run is the sole pre-validation gate exception. Keep
+            # its exact request alongside the quote before the actor launches,
+            # so a failed/timeout run remains diagnosable without an executions_v1 row.
+            quote = {**quote, "apify_input": data, "resultados_solicitados": run_item_limit,
+                     "actor_version_solicitada": (actor.get("actor_version") or "latest")}
             validation_id = self.repository.record_validation_pending(
                 actor_id=actor["actor_id"], attempt=number, quote=quote,
                 estimated_clp=estimate_clp, fase="3b")
@@ -237,8 +242,18 @@ class ActorValidator:
                         else _latest_contract(rows[:max_items], actor["plataforma"]))
             schemas.append(contract["top_level_schema"])
             report = {"attempt": number, "run_id": result["run_id"], "dataset_id": result.get("dataset_id"),
+                      "apify_input": data,
                       "status": result["status"], "items": len(rows), "estimated_clp": estimate_clp,
                       "actual_clp": actual_clp, "actual_usd": result["actual_cost_usd"],
+                      "apify_response": {"status": result.get("apify_status", result["status"]).upper(),
+                                         "run_id": result.get("run_id"), "dataset_id": result.get("dataset_id"),
+                                         "startedAt": result.get("started_at"),
+                                         "finishedAt": result.get("finished_at"),
+                                         "actor_version": result.get("actor_version"),
+                                         "chargedEventCounts": result.get("charged_event_counts"),
+                                         "eventUsage": result.get("event_usage"),
+                                         "usageTotalUsd": result.get("actual_cost_usd"),
+                                         "resultados_obtenidos": len(rows)},
                       "charged_event_counts": result.get("charged_event_counts"), "contract": contract,
                       "actor_version": result.get("actor_version"),
                       "pricing_quote": {"consultado_en": quote["consultado_en"],
@@ -251,6 +266,7 @@ class ActorValidator:
                 actual_clp=actual_clp, run_id=result.get("run_id"),
                 contract={"fase": "3b", "resultado": contract, "estimado_clp": estimate_clp,
                           "real_clp": actual_clp, "actor_version": result.get("actor_version"),
+                          "apify_input": data, "apify_response": report["apify_response"],
                           "override_usuario_aprobado": False},
                 reason=None if result["status"] in {"succeeded", "success"} else "actor_status_no_succeeded",
                 actual_usd=float(result["actual_cost_usd"]), fx=fx)
