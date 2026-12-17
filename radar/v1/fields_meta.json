@@ -302,6 +302,38 @@
       "alcance": "observacion",
       "definicion": "Fecha en que el actor devolvió el dato.",
       "no_demuestra": "No significa que el dato siga vigente ahora."
+    },
+    {
+      "campo": "resenas_chile",
+      "tipo": "evidence_scope",
+      "nombre_simple": "Reseñas del sitio MLC",
+      "alcance": "publicacion|catalogo",
+      "definicion": "Reseñas individuales publicadas en el sitio MLC; para demanda directa solo cuentan las de publicación con fecha y confianza de vínculo suficiente.",
+      "no_demuestra": "site_pools=own y review_site=MLC no garantizan que la persona estuviera físicamente en Chile ni que la compra se realizara en Chile; es la mejor señal local disponible."
+    },
+    {
+      "campo": "apify_input",
+      "tipo": "jsonb",
+      "nombre_simple": "Entrada real del actor",
+      "alcance": "ejecucion",
+      "definicion": "JSON enviado a Apify, confirmado y guardado antes de iniciar el run.",
+      "no_demuestra": "No prueba que el actor haya respetado todos los parámetros."
+    },
+    {
+      "campo": "reutilizado",
+      "tipo": "boolean",
+      "nombre_simple": "Dato reutilizado",
+      "alcance": "observacion",
+      "definicion": "La observación deriva de una captura previa y conserva referencia a su origen.",
+      "no_demuestra": "No es una nueva medición ni una llamada evitada por sí sola."
+    },
+    {
+      "campo": "fx_aproximado",
+      "tipo": "boolean",
+      "nombre_simple": "Tipo de cambio aproximado",
+      "alcance": "costo",
+      "definicion": "Identifica conversiones históricas CLP/USD hechas con FX aproximado.",
+      "no_demuestra": "No representa un cargo USD observado de Apify."
     }
   ]
 }

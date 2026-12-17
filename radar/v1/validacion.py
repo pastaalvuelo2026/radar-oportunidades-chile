@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -20,7 +20,8 @@ class BudgetStop(RuntimeError):
 
 
 def actor_input(actor_id: str, query: str, *, max_items: int = 5,
-                target_urls: list[str] | None = None, max_reviews_per_product: int = 5) -> dict[str, Any]:
+                target_urls: list[str] | None = None, max_reviews_per_product: int = 5,
+                date_from_days: int | None = None, site_pools: str = "own") -> dict[str, Any]:
     if actor_id == "lergassy/mercadolibre-products-scraper":
         # This actor explicitly returns half of its normal dataset on Apify's
         # FREE tier; request 2x to validate the requested number of product rows.
@@ -34,17 +35,22 @@ def actor_input(actor_id: str, query: str, *, max_items: int = 5,
         return {"search_terms": [query], "max_items": max_items}
     if actor_id == "hyperbach/mercadolibre-reviews-scraper":
         urls = target_urls or []
-        if len(urls) < 5 or any(not _url_is_local(url, "mercadolibre_cl") for url in urls):
-            raise ValueError("Hyperbach requiere al menos 5 URLs de publicaciones de Mercado Libre Chile")
+        if not urls or any(not _url_is_local(url, "mercadolibre_cl") for url in urls):
+            raise ValueError("Hyperbach requiere al menos una URL de Mercado Libre Chile")
         if max_reviews_per_product < 1 or max_reviews_per_product * len(urls) > 90:
             raise ValueError("El máximo de reseñas supera el límite controlado de 90")
         # Hyperbach emits a product outcome row as well as individual reviews.
         # Reserve both in the dataset limit so 50 one-review probes can still
         # report the per-publication completeness/no-reviews status.
         output_rows = (max_reviews_per_product + 1) * len(urls)
-        return {"productUrls": urls, "maxItems": output_rows,
+        result = {"productUrls": urls, "maxItems": output_rows,
                 "maxReviewsPerProduct": max_reviews_per_product, "includeStarsOnly": False,
-                "sort": "newest", "sitePools": "own"}
+                "sort": "newest", "sitePools": site_pools}
+        if date_from_days is not None:
+            if date_from_days < 1:
+                raise ValueError("date_from_days debe ser positivo")
+            result["dateFrom"] = (datetime.now(timezone.utc).date() - timedelta(days=date_from_days)).isoformat()
+        return result
     raise ValueError(f"No hay constructor de input validado para {actor_id}")
 
 
@@ -68,12 +74,14 @@ def evaluate_contract(items: list[dict], *, platform: str) -> dict[str, Any]:
         for key, value in row.items():
             if value not in (None, "", [], {}):
                 field_coverage[key] = field_coverage.get(key, 0) + 1
-        item_id = row.get("itemId") or row.get("id") or row.get("sku_id") or row.get("sku")
+        item_id = (row.get("itemId") or row.get("item_id") or row.get("id")
+                   or row.get("sku_id") or row.get("sku"))
         title = row.get("title") or row.get("name")
         price = row.get("price") or row.get("price_clp") or row.get("internet_price_clp")
         currency = str(row.get("currency") or row.get("currency_id") or ("CLP" if row.get("price_clp") is not None else "")).upper()
         country = str(row.get("country") or row.get("countryCode") or row.get("siteId") or row.get("site_id") or "").upper()
-        url = str(row.get("url") or row.get("productUrl") or "")
+        url = str(row.get("url") or row.get("productUrl") or row.get("permalink_canonical")
+                  or row.get("permalink_original") or "")
         country_ok = country in {"CL", "MLC"} or (platform == "falabella_cl" and _url_is_local(url, platform))
         if item_id and title and price is not None and currency == "CLP" and country_ok and _url_is_local(url, platform):
             passing.append(index)
@@ -136,22 +144,16 @@ class ActorValidator:
         p = self.config["presupuesto"]
         v = self.config["validacion_actores"]
         spend = self._spend()
-        phase_spend = self.repository.phase_spend("3b")
         estimate_remaining = float(quote["estimated_clp"]) * 1.5 * runs_remaining
-        per_actor_cap = float(v["cap_por_actor_clp"])
-        phase_cap = float(p["tope_fase_actual_clp"])
-        global_cap = float(p["tope_global_v1_clp"])
+        levels = p.get("niveles", {})
+        per_actor_cap = float(levels.get("por_actor_clp", v.get("cap_por_actor_clp", 1500)))
+        global_cap = float(levels.get("global_mensual_usd", 100)) * float(quote["fx"]["rate"])
         if actor_spend + estimate_remaining > per_actor_cap:
             raise BudgetStop("validacion_pendiente_presupuesto: excede cap de actor")
         if spend["global_clp"] + estimate_remaining > global_cap:
-            raise BudgetStop("validacion_pendiente_presupuesto: excede tope global v1")
-        if phase_spend + estimate_remaining > phase_cap:
-            raise BudgetStop("validacion_pendiente_presupuesto: excede tope de fase 3b")
-        if estimate_remaining > float(p["tope_barrida_clp"]):
+            raise BudgetStop("validacion_pendiente_presupuesto: excede tope global mensual")
+        if estimate_remaining > float(levels.get("por_barrida_clp", p["tope_barrida_clp"])):
             raise BudgetStop("validacion_pendiente_presupuesto: excede tope por barrida")
-        # Al 80% se detiene la fase incluso antes de empezar una prueba nueva.
-        if phase_spend >= phase_cap * float(p["pausar_al_porcentaje_fase"]) / 100:
-            raise BudgetStop("pausa obligatoria: gasto real alcanzó 80% del tope de fase")
 
     def validate(self, actor_key: str, query: str, *, attempt_start: int = 1,
                  max_items: int = 5, runs: int = 2, target_urls: list[str] | None = None,
@@ -182,38 +184,60 @@ class ActorValidator:
             fx = quote["fx"]["rate"]
             caps = self.config["validacion_actores"]
             spend = self._spend()["global_clp"]
-            remaining_actor = float(caps["cap_por_actor_clp"]) - actor_spend
-            remaining_phase = float(self.config["presupuesto"]["tope_fase_actual_clp"]) - spend
-            remaining_global = float(self.config["presupuesto"]["tope_global_v1_clp"]) - spend
-            run_ceiling_clp = min(remaining_actor, remaining_phase, remaining_global,
-                                  float(self.config["presupuesto"]["tope_barrida_clp"])) / max(attempt_start + runs - number, 1)
+            remaining_actor = float(self.config["presupuesto"].get("niveles", {}).get("por_actor_clp", 1500)) - actor_spend
+            global_cap = float(self.config["presupuesto"].get("niveles", {}).get("global_mensual_usd", 100)) * fx
+            remaining_global = global_cap - spend
+            run_ceiling_clp = min(remaining_actor, remaining_global,
+                                  float(self.config["presupuesto"].get("niveles", {}).get("por_barrida_clp", 3000))) / max(attempt_start + runs - number, 1)
             max_charge_usd = max(run_ceiling_clp / fx, 0.001)
             estimate_clp = float(quote["estimated_clp"])
+            budget_reservation = self.repository.reserve_budget(
+                actor_id=actor["actor_id"], concept_id=None,
+                estimate_usd=float(quote["estimated_event_usd"]) * 1.5, fx=fx,
+                global_cap_usd=float(self.config["presupuesto"].get("niveles", {}).get("global_mensual_usd", 100)),
+                actor_cap_clp=float(self.config["presupuesto"].get("niveles", {}).get("por_actor_clp", 1500)),
+                sweep_cap_clp=float(self.config["presupuesto"].get("niveles", {}).get("por_barrida_clp", 3000)),
+            )
+            if not budget_reservation.get("created"):
+                raise BudgetStop(f"validacion_pendiente_presupuesto: {budget_reservation.get('razon')}")
+            # A contract run is the sole pre-validation gate exception. Keep
+            # its exact request alongside the quote before the actor launches,
+            # so a failed/timeout run remains diagnosable without an executions_v1 row.
+            quote = {**quote, "apify_input": data, "resultados_solicitados": run_item_limit,
+                     "actor_version_solicitada": (actor.get("actor_version") or "latest")}
             validation_id = self.repository.record_validation_pending(
                 actor_id=actor["actor_id"], attempt=number, quote=quote,
                 estimated_clp=estimate_clp, fase="3b")
             try:
+                self.repository.mark_reservation_launched(budget_reservation["reserva_id"])
                 result = self.adapter.run(actor["actor_id"], data, max_items=run_item_limit,
                                           max_total_charge_usd=max_charge_usd)
             except Exception as exc:
+                self.repository.mark_reservation_unresolved(budget_reservation["reserva_id"])
                 self.repository.finish_validation(validation_id, state="fallida", actual_clp=None,
-                                                   run_id=None, contract={"fase": "3b", "run_error": type(exc).__name__},
-                                                   reason=f"run no conciliado automáticamente: {type(exc).__name__}")
+                                                   run_id=None, contract={"fase": "3b", "run_error": type(exc).__name__,
+                                                                          "error": str(exc)},
+                                                   reason=f"run no conciliado automáticamente: {type(exc).__name__}: {exc}")
                 raise
             if result.get("actual_cost_usd") is None:
+                self.repository.mark_reservation_unresolved(budget_reservation["reserva_id"], run_id=result.get("run_id"))
                 self.repository.finish_validation(validation_id, state="fallida", actual_clp=None,
                                                    run_id=result.get("run_id"),
                                                    contract={"fase": "3b", "costo_real_no_disponible": True},
                                                    reason="Apify no devolvió costo real; pausar antes de cualquier otro actor")
                 raise RuntimeError("Costo real del run no disponible; no se inicia otro run")
             actual_clp = round(float(result["actual_cost_usd"]) * fx, 2)
+            self.repository.reconcile_reservation(budget_reservation["reserva_id"],
+                                                  actual_usd=float(result["actual_cost_usd"]),
+                                                  fx=fx, run_id=result.get("run_id"))
             actor_spend += actual_clp
             if estimate_clp > 0 and actual_clp > estimate_clp * 1.5:
                 self.repository.finish_validation(validation_id, state="fallida", actual_clp=actual_clp,
                                                    run_id=result.get("run_id"),
                                                    contract={"fase": "3b", "estimado_clp": estimate_clp,
                                                              "real_clp": actual_clp, "tope_50pct_excedido": True},
-                                                   reason="costo real excedió el estimado en más del 50%")
+                                                   reason="costo real excedió el estimado en más del 50%",
+                                                   actual_usd=float(result["actual_cost_usd"]), fx=fx)
                 raise BudgetStop("Costo real excedió el estimado en más de 50%; fase pausada")
             rows = result.get("items") or []
             collected.extend(rows)
@@ -221,8 +245,19 @@ class ActorValidator:
                         else _latest_contract(rows[:max_items], actor["plataforma"]))
             schemas.append(contract["top_level_schema"])
             report = {"attempt": number, "run_id": result["run_id"], "dataset_id": result.get("dataset_id"),
+                      "apify_input": data,
                       "status": result["status"], "items": len(rows), "estimated_clp": estimate_clp,
                       "actual_clp": actual_clp, "actual_usd": result["actual_cost_usd"],
+                      "apify_response": {"status": result.get("apify_status", result["status"]).upper(),
+                                         "run_id": result.get("run_id"), "dataset_id": result.get("dataset_id"),
+                                         "startedAt": result.get("started_at"),
+                                         "finishedAt": result.get("finished_at"),
+                                         "actor_version": result.get("actor_version"),
+                                         "chargedEventCounts": result.get("charged_event_counts"),
+                                         "eventUsage": result.get("event_usage"),
+                                         "usageTotalUsd": result.get("actual_cost_usd"),
+                                         "resultados_obtenidos": len(rows),
+                                         "error": result.get("error_message")},
                       "charged_event_counts": result.get("charged_event_counts"), "contract": contract,
                       "actor_version": result.get("actor_version"),
                       "pricing_quote": {"consultado_en": quote["consultado_en"],
@@ -235,8 +270,11 @@ class ActorValidator:
                 actual_clp=actual_clp, run_id=result.get("run_id"),
                 contract={"fase": "3b", "resultado": contract, "estimado_clp": estimate_clp,
                           "real_clp": actual_clp, "actor_version": result.get("actor_version"),
+                          "apify_input": data, "apify_response": report["apify_response"],
                           "override_usuario_aprobado": False},
-                reason=None if result["status"] in {"succeeded", "success"} else "actor_status_no_succeeded")
+                reason=None if result["status"] in {"succeeded", "success"} else (
+                    f"actor_status_no_succeeded: {result.get('error_message') or result.get('apify_status') or result['status']}"),
+                actual_usd=float(result["actual_cost_usd"]), fx=fx)
             if result["status"] not in {"succeeded", "success"} or len(rows) < 5:
                 break
 

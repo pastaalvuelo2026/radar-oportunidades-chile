@@ -109,6 +109,11 @@ class ResearchOrchestrator:
             config = json.loads(Path(__file__).with_name("config_v1.json").read_text(encoding="utf-8"))
         self.config = config
 
+    def make_apify_runner(self, adapter):
+        """Build the audited production runner; tests pass a mock adapter."""
+        from .apify_adapter import AuditedApifyRunner
+        return AuditedApifyRunner(adapter, self.repository, self.config)
+
     def _resolve(self, query: str, canonical_concept: str | None, concepts: list[dict], confirmed_concept_id: str | None):
         reference = None
         candidate_query = canonical_concept or query
@@ -188,6 +193,7 @@ class ResearchOrchestrator:
         price_quotes: dict[str, dict] | None = None,
         runner: Callable[..., dict] | None = None,
         run_lookup: Callable[[str, str, str], list[dict]] | None = None,
+        quote_provider: Callable[[str, int], dict] | None = None,
         now: datetime | None = None,
     ) -> dict:
         """Resuelve, revisa caché/costo, ejecuta cascada inyectada y persiste.
@@ -206,8 +212,8 @@ class ResearchOrchestrator:
             role = request.get("role")
             if role not in {"detalle", "resenas", "social", "ads", "trends"}:
                 raise ValueError(f"Rol de enriquecimiento no admitido: {role}")
-            if int(request.get("max_items", 3)) not in range(1, 4):
-                raise ValueError("max_items de enriquecimiento debe estar entre 1 y 3")
+            if int(request.get("max_items", 50)) < 1:
+                raise ValueError("max_items de enriquecimiento debe ser positivo")
             if role in {"detalle", "resenas"} and not request.get("platform"):
                 raise ValueError(f"El enriquecimiento {role} requiere indicar platform")
         params = {"kind": kind, "stage": stage, "country": "CL", "enrichment": requests, **(method or {})}
@@ -237,8 +243,22 @@ class ResearchOrchestrator:
         windows = self.config["reuse_windows_dias"]
         if kind == "informativa":
             reuse_days = min(int(windows.get("precio_stock", 1)), int(windows.get("listing_estructura", 7)))
-            cached = self.repository.recent_snapshot(concept["concepto_id"], since=now - timedelta(days=reuse_days))
+            reusable_snapshot = getattr(self.repository, "puede_reutilizar_snapshot", None)
+            if reusable_snapshot:
+                cached = reusable_snapshot(concept_id=concept["concepto_id"], parametros_hash=comparable_hash,
+                                           since=now - timedelta(days=max(windows.values())), windows_days=windows)
+            else:
+                cached = self.repository.recent_snapshot(concept["concepto_id"], since=now - timedelta(days=reuse_days))
             if cached and cached.get("parametros_hash") == comparable_hash:
+                reuse = getattr(self.repository, "reuse_snapshot", None)
+                if reuse:
+                    reused = reuse(origin_snapshot_id=cached["snapshot_id"],
+                                   investigation_id=investigation["investigacion_id"],
+                                   concept_id=concept["concepto_id"], snapshot=cached)
+                    return {"estado": "reutilizada", "investigacion": investigation, "concepto": concept,
+                            "snapshot": cached | reused, "sin_costo": True,
+                            "ficha": {"concepto": concept["nombre_canonico"], "snapshot_id": reused["snapshot_id"],
+                                      "veredicto": "INDETERMINADO", "razon": "captura_reutilizada_sin_recalculo"}}
                 return {"estado": "reutilizada", "investigacion": investigation, "concepto": concept, "snapshot": cached, "sin_costo": True}
 
         selected_platforms = platforms or ["mercadolibre_cl", "falabella_cl"]
@@ -273,15 +293,58 @@ class ResearchOrchestrator:
         }
         snapshot_id = self.repository.create_snapshot(investigation["investigacion_id"], concept["concepto_id"], snapshot_record)
 
-        def reserve(actor, actor_params_hash, key):
-            quote = (price_quotes or {}).get(actor["actor_id"], {})
-            matching = next((item for item in estimates if item["actor_id"] == actor["actor_id"]), {})
-            return self.repository.reserve_execution(
+        def reserve(actor, actor_params_hash, key, quote_override=None, estimate_override=None):
+            quote = quote_override or (price_quotes or {}).get(actor["actor_id"], {})
+            matching = estimate_override or next((item for item in estimates if item["actor_id"] == actor["actor_id"]), {})
+            if quote_override and quote.get("estimated_event_usd") is not None:
+                matching = {"total_usd": quote["estimated_event_usd"], "total_clp": quote["estimated_clp"]}
+            fx_quote = quote.get("usd_to_clp") or (quote.get("fx") or {}).get("rate")
+            reserve_budget = getattr(self.repository, "reserve_budget", None)
+            budget_reservation = {}
+            if reserve_budget:
+                levels = self.config["presupuesto"].get("niveles", {})
+                fx = float(fx_quote or self.config["presupuesto"].get("tipo_cambio_clp_usd", 900))
+                reserve_estimate_usd = float(matching.get("total_usd", 0)) * (1 + float(self.config["presupuesto"].get("margen_estimacion", 0.5)))
+                budget_reservation = reserve_budget(
+                    actor_id=actor["actor_id"], concept_id=concept["concepto_id"],
+                    estimate_usd=reserve_estimate_usd, fx=fx,
+                    global_cap_usd=float(levels.get("global_mensual_usd", 100)),
+                    concept_cap_clp=float(levels.get("por_concepto_mensual_clp", 3000)),
+                    actor_cap_clp=float(levels.get("por_actor_clp", 1500)),
+                    sweep_cap_clp=float(levels.get("por_barrida_clp", 3000)),
+                )
+                if not budget_reservation.get("created"):
+                    return budget_reservation
+            execution = self.repository.reserve_execution(
                 snapshot_id=snapshot_id, investigation_id=investigation["investigacion_id"],
                 actor_id=actor["actor_id"], actor_version=str(quote.get("version") or "sin_version"),
                 parametros_hash=actor_params_hash, key=key, quote=quote,
                 estimated_clp=matching.get("total_clp"),
             )
+            if not execution.get("created") and budget_reservation.get("reserva_id"):
+                release = getattr(self.repository, "release_unlaunched_reservation", None)
+                if release:
+                    release(budget_reservation["reserva_id"])
+                return execution
+            return {**execution, **budget_reservation,
+                    "max_total_charge_usd": reserve_estimate_usd if reserve_budget else float(matching.get("total_usd", 0)),
+                    "usd_to_clp": float(fx_quote or self.config["presupuesto"].get("tipo_cambio_clp_usd", 900))}
+
+        def quote_before_batch(actor, batch):
+            if quote_provider:
+                return quote_provider(actor["actor_id"], len(batch))
+            # Production runs ask Apify for a fresh quote for each Hyperbach
+            # batch. A mock runner remains entirely network-free.
+            from .apify_adapter import AuditedApifyRunner
+            if isinstance(runner, AuditedApifyRunner):
+                from .tarifas import quote_run
+                hyper = self.config.get("hyperbach", {})
+                per_listing = int(hyper.get("max_reviews_por_publicacion", 15)) + 1
+                return quote_run(actor["actor_id"], result_limit=per_listing * len(batch), run_count=1)
+            return None
+
+        def reserve_batch(actor, actor_params_hash, key, batch, quote):
+            return reserve(actor, actor_params_hash, key, quote_override=quote)
 
         cascades = []
         from .cascada import run_platform_search
@@ -296,7 +359,7 @@ class ResearchOrchestrator:
 
         for request in requests:
             role, source_platform = request["role"], request.get("platform")
-            limit = int(request.get("max_items", 3))
+            limit = int(request.get("max_items", 50))
             if role in {"social", "ads", "trends"}:
                 targets = [concept["nombre_canonico"]]
             else:
@@ -304,10 +367,12 @@ class ResearchOrchestrator:
                 targets = []
                 if source_result:
                     for item in source_result.items:
-                        local_id = item.get("itemId") or item.get("item_id") or item.get("sku_id") or item.get("id")
+                        local_id = ((item.get("url") or item.get("permalink") or item.get("productUrl")
+                                     or item.get("itemId") or item.get("item_id")) if role == "resenas"
+                                    else (item.get("itemId") or item.get("item_id") or item.get("sku_id") or item.get("id")))
                         if local_id and str(local_id) not in targets:
                             targets.append(str(local_id))
-                        if len(targets) >= limit:
+                        if role != "resenas" and len(targets) >= limit:
                             break
             if not targets:
                 continue
@@ -315,7 +380,13 @@ class ResearchOrchestrator:
             enrichment_result = run_enrichment(
                 role, targets, registry=self.registry, runner=runner,
                 parametros_hash=enrichment_hash, window=now.date().isoformat(),
-                reserve_run=reserve, platform=source_platform,
+                reserve_run=reserve, platform=source_platform, batch_size=6,
+                quote_before_batch=quote_before_batch, reserve_batch=reserve_batch,
+                pending_target=(lambda target, reason: self.repository.record_pending_enrichment(
+                    investigation_id=investigation["investigacion_id"], concept_id=concept["concepto_id"],
+                    entity_key=str(target), kind=role,
+                    reason=reason if reason in {"presupuesto_insuficiente", "tope_investigacion_alcanzado", "tope_global_mensual_alcanzado", "lote_limite_hyperbach", "actor_no_validado"} else "presupuesto_insuficiente"
+                )) if hasattr(self.repository, "record_pending_enrichment") else None,
             )
             for attempt in enrichment_result.attempts:
                 if attempt.result is not None:
@@ -350,13 +421,81 @@ class ResearchOrchestrator:
                 "error_resumen": attempt.error, "result": attempt.result,
             })
         observations = [obs for result in cascades for item in result.items for obs in item.get("observaciones", [])]
+        from .captura import review_observations
+        role_by_actor = {a["actor_id"]: a.get("rol") for a in self.registry["actores"]}
+        listings_by_platform: dict[str, list[dict]] = {}
+        for result in cascades:
+            if any(role_by_actor.get(attempt.actor_id) == "principal" for attempt in result.attempts):
+                listings_by_platform[result.platform] = list(result.items)
+        review_rows_by_platform: dict[str, list[dict]] = {}
+        for result in cascades:
+            if not any(role_by_actor.get(attempt.actor_id) == "resenas" for attempt in result.attempts):
+                continue
+            platform = result.platform
+            target_listings = listings_by_platform.get(platform, [])
+            for attempt in result.attempts:
+                if role_by_actor.get(attempt.actor_id) != "resenas" or not attempt.result:
+                    continue
+                raw_reviews = list(attempt.result.get("items") or [])
+                review_rows_by_platform.setdefault(platform, []).extend(raw_reviews)
+                observations.extend(review_observations(
+                    raw_reviews, canonical_concept=concept["nombre_canonico"],
+                    target_listings=target_listings, actor_id=attempt.actor_id,
+                    actor_version=str((price_quotes or {}).get(attempt.actor_id, {}).get("version") or "sin_version"),
+                    run_id=str(attempt.result.get("run_id") or "sin-run"), captured_at=now.isoformat(),
+                ))
         persisted = self.repository.persist_capture(
             investigation_id=investigation["investigacion_id"], concept_id=concept["concepto_id"],
             snapshot=snapshot_record, attempts=executions, observations=observations, snapshot_id=snapshot_id,
         )
+        from .decision_v1 import assess_review_sample
+        sample_min = int(self.config.get("sample_sizes", {}).get(stage, {}).get("minimo_efectivo", 40))
+        requested = int(self.config.get("sample_sizes", {}).get(stage, {}).get("solicitados", 50))
+        platform_assessments = {}
+        for platform, listings in listings_by_platform.items():
+            platform_observations = [o for o in observations if o.get("fuente") == platform]
+            platform_review_obs = [o for o in observations if o.get("actor_id") in {
+                a["actor_id"] for a in self.registry["actores"] if a.get("rol") == "resenas" and a.get("plataforma") == platform
+            }]
+            assessment = assess_review_sample(
+                listings, review_rows_by_platform.get(platform, []), platform_review_obs,
+                platform=platform, canonical_concept=concept["nombre_canonico"],
+                requested=requested, today=now.date(), minimum_effective=sample_min,
+                stable_thresholds=self.config.get("umbrales_v1_estable"),
+                emergent_thresholds=self.config.get("umbrales_v1_emergente"),
+            )
+            platform_assessments[platform] = assessment
         demand = summarize_direct_demand(observations, minimum_listings=int(self.config["demanda_directa"]["muestra_minima_listings"]), today=now.date())
+        enrichment_status = []
+        for result in cascades:
+            if hasattr(result, "enriquecimiento_parcial"):
+                counts = result.enriquecimiento_parcial
+                enrichment_status.append({"fuente": result.platform, **counts,
+                                          "razon": "presupuesto_insuficiente" if counts["pendientes"] else None})
+        primary_assessment = platform_assessments.get("mercadolibre_cl") or next(iter(platform_assessments.values()), None)
+        decision = primary_assessment.get("decision", {}) if primary_assessment else {
+            "veredicto": "INDETERMINADO", "razon": "sin_datos", "n_efectivo": 0,
+            "veredicto_texto": "INDETERMINADO · sin_datos · en_muestra_N_efectivo=0",
+        }
+        sample_report = primary_assessment.get("muestra", {}) if primary_assessment else {}
+        ficha = {
+            "concepto": concept["nombre_canonico"], "investigacion": investigation["consulta_original"],
+            "investigacion_id": investigation["investigacion_id"], "snapshot_id": persisted["snapshot_id"],
+            "parametros_hash": comparable_hash, "veredicto": decision.get("veredicto", "INDETERMINADO"),
+            "razon": decision.get("razon"), "veredicto_texto": decision.get("veredicto_texto"),
+            "N_efectivo": decision.get("n_efectivo", 0),
+            "N_solicitados": sample_report.get("n_solicitados", requested),
+            "N_obtenidos": sample_report.get("n_obtenidos", 0),
+            "N_unicos": sample_report.get("n_unicos", 0),
+            "N_relevantes": sample_report.get("n_relevantes", 0),
+            "N_con_resenas_recientes": sample_report.get("n_con_resenas_recientes_90d", 0),
+            "datos_pendientes": ([decision.get("razon")] if decision.get("razon") else []),
+            "por_plataforma": platform_assessments,
+            "enriquecimiento_resenas": enrichment_status,
+        }
         return {
             "estado": snapshot_state, "investigacion": investigation, "concepto": concept,
             "snapshot": snapshot_record | persisted, "cascadas": cascades, "demanda_directa": demand,
-            "costo_estimado": estimates, "presupuesto": budget,
+            "decision": decision, "evaluacion_muestra_por_plataforma": platform_assessments,
+            "costo_estimado": estimates, "presupuesto": budget, "ficha": ficha,
         }
