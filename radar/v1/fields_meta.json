@@ -199,7 +199,8 @@
       "nombre_simple": "Índice de recencia de reseñas en la muestra",
       "alcance": "muestra_y_periodo",
       "definicion": "Ritmo de reseñas individuales de publicación de 30 días / ritmo en 60 días previos; se requiere fracción >=0.3 de publicaciones relevantes con reseña observada en cada ventana.",
-      "no_demuestra": "La fracción de publicaciones con reseña observada no verifica extracción exhaustiva ni asegura comparabilidad temporal. Catálogo no entra."
+      "no_demuestra": "La fracción de publicaciones con reseña observada no verifica extracción exhaustiva ni asegura comparabilidad temporal. Catálogo no entra.",
+      "limitacion": "Cobertura por ventana cuenta publicaciones con presencia observada, no extracción exhaustiva. Con CAPPED puede ser parcial; no interpretar el índice como nivel absoluto de demanda ni como crecimiento del mercado."
     },
     {
       "campo": "ventanas_indice_recencia",
@@ -370,6 +371,63 @@
       "alcance": "configuracion",
       "definicion": "umbrales_v1_estable.muestra_efectiva_minima es legacy: se usa solo como fallback con advertencia si n_efectivo_minimo.valor es null.",
       "no_demuestra": "No es el umbral vigente cuando n_efectivo_minimo.valor está definido."
+    },
+    {
+      "campo": "n_relevantes_automatico",
+      "tipo": "integer",
+      "nombre_simple": "Relevantes según heurística automática",
+      "alcance": "concepto_y_fuente",
+      "formula": "Conteo con confianza de coincidencia >=0.67",
+      "definicion": "Coincidencias léxicas del título con el concepto.",
+      "no_demuestra": "No es filtro semántico; puede incluir mixtos o excluir sinónimos."
+    },
+    {
+      "campo": "n_relevantes_manual",
+      "tipo": "integer_o_null",
+      "nombre_simple": "Relevantes confirmados manualmente",
+      "alcance": "concepto_y_fuente",
+      "definicion": "Conteo solo cuando existe revisión manual registrada.",
+      "no_demuestra": "No debe inferirse a partir de la cuenta automática."
+    },
+    {
+      "campo": "resenas_catalogo_chile",
+      "tipo": "integer",
+      "nombre_simple": "Reseñas de catálogo con país declarado Chile",
+      "alcance": "catalogo_y_muestra",
+      "definicion": "Señal informativa separada.",
+      "no_demuestra": "Nunca cuenta para demanda directa ni delta por R1-R6."
+    },
+    {
+      "campo": "vendidos_texto_alcance",
+      "tipo": "enum",
+      "nombre_simple": "Alcance del texto de vendidos",
+      "alcance": "publicacion_o_catalogo",
+      "definicion": "publicacion, catalogo o desconocido según evidencia disponible.",
+      "no_demuestra": "La ausencia de catalog_product_id no prueba que el contador pertenezca a la publicación."
+    },
+    {
+      "campo": "estado_extraccion_resenas",
+      "tipo": "enum",
+      "nombre_simple": "Estado de lectura de reseñas",
+      "alcance": "publicacion",
+      "definicion": "CAPPED, COMPLETE, no_reviews o pendiente para el itemId correspondiente.",
+      "no_demuestra": "no_reviews de catálogo no prueba que el itemId individual no tenga reseñas."
+    },
+    {
+      "campo": "cobertura_score",
+      "tipo": "text",
+      "nombre_simple": "Dimensiones disponibles para el score",
+      "alcance": "concepto",
+      "definicion": "Dimensiones con datos sobre las siete definidas.",
+      "no_demuestra": "No sustituye el requisito de demanda local directa ni el mínimo de cobertura."
+    },
+    {
+      "campo": "razon_score",
+      "tipo": "enum_o_null",
+      "nombre_simple": "Razón por la que el score no se calcula",
+      "alcance": "concepto",
+      "definicion": "Por ejemplo, cobertura_insuficiente o sin_demanda_local_directa.",
+      "no_demuestra": "Un score faltante no equivale a cero."
     }
   ]
 }

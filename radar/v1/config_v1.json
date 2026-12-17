@@ -209,7 +209,7 @@
     "cross_platform_product_autolink": false,
     "pilot_data_migration": false
   },
-  "fase_actual": "3d",
+  "fase_actual": "4",
   "hyperbach": {
     "max_reviews_por_publicacion": 15,
     "timeout_segundos": 300,
