@@ -1,0 +1,234 @@
+{
+  "version": "v1",
+  "idioma": "es-CL",
+  "campos": [
+    {
+      "campo": "investigacion_id",
+      "tipo": "uuid",
+      "nombre_simple": "ID de investigación",
+      "alcance": "consulta",
+      "definicion": "Identifica la pregunta o URL original del usuario.",
+      "no_demuestra": "No identifica por sí mismo un producto ni un snapshot."
+    },
+    {
+      "campo": "concepto_id",
+      "tipo": "uuid",
+      "nombre_simple": "Concepto investigado",
+      "alcance": "concepto",
+      "definicion": "Agrupa evidencia del mismo concepto o nicho en v1.",
+      "no_demuestra": "No prueba identidad exacta entre productos de plataformas distintas."
+    },
+    {
+      "campo": "snapshot_id",
+      "tipo": "uuid",
+      "nombre_simple": "Captura fechada",
+      "alcance": "captura",
+      "definicion": "Identifica una observación batch en una fecha y método determinados.",
+      "no_demuestra": "No equivale a datos en tiempo real ni permite crecimiento con una sola captura."
+    },
+    {
+      "campo": "parametros_hash",
+      "tipo": "text",
+      "nombre_simple": "Hash del método comparable",
+      "alcance": "fuente_y_metodo",
+      "definicion": "Hash de fuente, filtros, versión del actor, método de muestreo y configuración; excluye el texto/ID del concepto.",
+      "no_demuestra": "No identifica la consulta exacta. Para ello existe input_hash."
+    },
+    {
+      "campo": "input_hash",
+      "tipo": "text",
+      "nombre_simple": "Hash de entrada",
+      "alcance": "consulta",
+      "definicion": "Hash de la consulta y sus parámetros completos para idempotencia.",
+      "no_demuestra": "No demuestra comparabilidad entre conceptos."
+    },
+    {
+      "campo": "entidad_id_local",
+      "tipo": "text",
+      "nombre_simple": "ID local de la fuente",
+      "alcance": "plataforma",
+      "definicion": "ID de publicación, catálogo, vendedor, video o anuncio dentro de su plataforma.",
+      "no_demuestra": "No es ID universal entre plataformas."
+    },
+    {
+      "campo": "entidad_clave_compuesta",
+      "tipo": "text",
+      "nombre_simple": "Clave de entidad por fuente",
+      "alcance": "plataforma_y_sitio",
+      "definicion": "Clave local con plataforma, sitio, tipo e ID; por ejemplo MLC:itemId:12345.",
+      "no_demuestra": "No habilita matching automático con otro marketplace."
+    },
+    {
+      "campo": "alcance",
+      "tipo": "enum",
+      "nombre_simple": "A qué pertenece el dato",
+      "alcance": "dato",
+      "definicion": "Distingue publicación, catálogo, vendedor, producto, categoría o nicho.",
+      "no_demuestra": "Un dato de catálogo no se atribuye automáticamente a cada vendedor."
+    },
+    {
+      "campo": "site_context",
+      "tipo": "text",
+      "nombre_simple": "Sitio donde se observó",
+      "alcance": "fuente",
+      "definicion": "Sitio consultado, por ejemplo MLC para Mercado Libre Chile.",
+      "no_demuestra": "No prueba que todas las ventas del contador ocurrieron en ese país."
+    },
+    {
+      "campo": "geografia_ventas",
+      "tipo": "enum",
+      "nombre_simple": "Geografía del contador de ventas",
+      "alcance": "contador",
+      "definicion": "País o región a la que corresponden las ventas del contador, solo si la fuente lo demuestra.",
+      "no_demuestra": "El dominio .cl o site_context MLC no prueba por sí solo Chile-only.",
+      "valor_por_defecto_catalogo_ml": "desconocida"
+    },
+    {
+      "campo": "vendidos_texto",
+      "tipo": "text",
+      "nombre_simple": "Texto de ventas mostrado",
+      "alcance": "publicacion_o_catalogo",
+      "definicion": "Texto original tal como se observa, por ejemplo +500 vendidos.",
+      "no_demuestra": "No es cifra exacta, ventas mensuales ni ventas de un vendedor si el alcance es catálogo."
+    },
+    {
+      "campo": "vendidos_catalogo_ml",
+      "tipo": "text",
+      "nombre_simple": "Contador de ventas de catálogo de Mercado Libre",
+      "alcance": "catalogo",
+      "definicion": "Texto de ventas que aparece en una ficha de catálogo de Mercado Libre.",
+      "no_demuestra": "No demuestra ventas del vendedor individual, ventas del último mes ni ventas exclusivamente dentro de Chile. No es atribuible a una publicación específica.",
+      "site_context": "MLC si se observó en mercadolibre.cl",
+      "geografia_ventas": "desconocida",
+      "uso_en_v1": "solo_informativo_no_gate"
+    },
+    {
+      "campo": "reviews_count",
+      "tipo": "integer",
+      "nombre_simple": "Total de reseñas mostrado en ficha",
+      "alcance": "publicacion_o_catalogo",
+      "definicion": "Contador agregado de reseñas visible en una ficha.",
+      "no_demuestra": "No equivale a ventas y no prueba que haya reseñas en los últimos 90 días. Sin fechas individuales no habilita el gate ni el delta fallback."
+    },
+    {
+      "campo": "review_individual_date",
+      "tipo": "timestamptz",
+      "nombre_simple": "Fecha de reseña individual",
+      "alcance": "publicacion_o_catalogo",
+      "definicion": "Fecha de una reseña individual con identificador y alcance conservados.",
+      "no_demuestra": "Una reseña no equivale a una venta. La fecha debe estar presente y la muestra, periodo y alcance ser conocidos."
+    },
+    {
+      "campo": "reviews_count_ml_fechadas",
+      "tipo": "integer",
+      "nombre_simple": "Reseñas individuales fechadas de Mercado Libre",
+      "alcance": "publicacion_o_catalogo",
+      "definicion": "Conteo de reseñas individuales con fecha en ventana comparable, deduplicadas por ID.",
+      "no_demuestra": "No equivale a unidades vendidas. No usar si son contadores agregados o la extracción tiene periodo incompleto."
+    },
+    {
+      "campo": "reviews_count_falabella_fechadas",
+      "tipo": "integer",
+      "nombre_simple": "Reseñas individuales fechadas de Falabella",
+      "alcance": "publicacion_o_catalogo",
+      "definicion": "Conteo de reseñas individuales con fecha en ventana comparable, deduplicadas por ID.",
+      "no_demuestra": "No equivale a unidades vendidas. Requiere actor validado con fechas individuales y cobertura Chile."
+    },
+    {
+      "campo": "demanda_directa_estado",
+      "tipo": "enum",
+      "nombre_simple": "Evidencia directa de demanda",
+      "alcance": "concepto",
+      "definicion": "Fuerte, débil o ausente, según señales elegibles y mínimo de diez publicaciones con señal.",
+      "no_demuestra": "No es una estimación de unidades vendidas ni una medida de rentabilidad."
+    },
+    {
+      "campo": "vendedores_activos_con_stock",
+      "tipo": "integer",
+      "nombre_simple": "Vendedores distintos con stock observado",
+      "alcance": "concepto_y_fuente",
+      "definicion": "Cantidad de seller IDs distintos con disponibilidad observable en la muestra.",
+      "no_demuestra": "No describe todo el mercado si el muestreo es parcial. Para el gate monopolio requiere valor exactamente 1 y muestra de concepto elegible."
+    },
+    {
+      "campo": "grupo_comparacion",
+      "tipo": "text",
+      "nombre_simple": "Grupo usado para comparar",
+      "alcance": "comparacion",
+      "definicion": "Identifica grupo, N, fuente, método de muestreo y parámetros comparables.",
+      "no_demuestra": "Una muestra cruda no representa automáticamente todo el mercado."
+    },
+    {
+      "campo": "confianza_vinculo",
+      "tipo": "numeric",
+      "nombre_simple": "Confianza de que el dato corresponde al concepto",
+      "alcance": "vinculo",
+      "definicion": "Confianza en la relación entre la observación y el concepto investigado.",
+      "no_demuestra": "No expresa la fuerza comercial de la señal."
+    },
+    {
+      "campo": "confianza_senal",
+      "tipo": "numeric",
+      "nombre_simple": "Confianza en la señal comercial",
+      "alcance": "senal",
+      "definicion": "Calidad de la evidencia para la dimensión de oportunidad correspondiente.",
+      "no_demuestra": "No expresa certeza de rentabilidad."
+    },
+    {
+      "campo": "delta_tendencia",
+      "tipo": "numeric",
+      "nombre_simple": "Cambio de tendencia comparable",
+      "alcance": "concepto_y_periodo",
+      "definicion": "Variación porcentual entre ventanas compatibles; Trends primario y conteos de reseñas fechadas como fallback.",
+      "no_demuestra": "El texto acumulado de vendidos no mide delta. Sin dos snapshots comparables no se calcula."
+    },
+    {
+      "campo": "score",
+      "tipo": "numeric_o_null",
+      "nombre_simple": "Puntaje de oportunidad",
+      "alcance": "concepto",
+      "definicion": "Score 0–1 interno, mostrado multiplicado por 100; pesos disponibles se renormalizan.",
+      "no_demuestra": "No es probabilidad de éxito ni rentabilidad. Es null si cobertura <0,6 o falta demanda directa."
+    },
+    {
+      "campo": "score_coverage",
+      "tipo": "object",
+      "nombre_simple": "Cobertura del puntaje",
+      "alcance": "concepto",
+      "definicion": "Dimensiones con datos sobre siete y peso observado sobre peso total.",
+      "no_demuestra": "Una cobertura alta no sustituye los gates de demanda y brecha."
+    },
+    {
+      "campo": "veredicto",
+      "tipo": "enum",
+      "nombre_simple": "Resultado de la investigación",
+      "alcance": "concepto",
+      "definicion": "CUMPLE, NO_CUMPLE o INDETERMINADO con razón explícita.",
+      "no_demuestra": "CUMPLE no autoriza compra ni demuestra rentabilidad."
+    },
+    {
+      "campo": "estimacion_ventas",
+      "tipo": "null",
+      "nombre_simple": "Estimación de unidades vendidas",
+      "alcance": "concepto_o_publicacion",
+      "definicion": "No disponible en v1; calibración de reseñas por venta sin calibrar.",
+      "no_demuestra": "No se debe calcular ni mostrar un factor de ventas en v1."
+    },
+    {
+      "campo": "actor_version",
+      "tipo": "text",
+      "nombre_simple": "Versión del actor",
+      "alcance": "ejecucion",
+      "definicion": "Build/versión exacta del actor usada para la observación.",
+      "no_demuestra": "Una versión no prueba que el contrato esté validado."
+    },
+    {
+      "campo": "capturado_en",
+      "tipo": "timestamptz",
+      "nombre_simple": "Fecha de captura",
+      "alcance": "observacion",
+      "definicion": "Fecha en que el actor devolvió el dato.",
+      "no_demuestra": "No significa que el dato siga vigente ahora."
+    }
+  ]
+}
