@@ -220,7 +220,7 @@ def recency_index(
     }
     if not cov_ok:
         return common | {"indice_recencia_muestra": None, "estado": "no_calculable",
-                         "razon": "cobertura_de_ventanas_no_verificada_o_menor_a_0.3"}
+                         "razon": "no_calculable_cobertura_insuficiente"}
     cur = len(ids_current) / 30
     prev = len(ids_previous) / 60
     if prev == 0 and cur > 0:
@@ -362,13 +362,34 @@ def assess_review_sample(
         _, _, item_id, _ = _review_fields(observation)
         if item_id in complete_ids:
             complete_reviews.append(observation)
-    coverage = sample["cobertura_muestra"]
+    # Fracción con reseña observada, separada para cada ventana; no es
+    # prueba de exhaustividad de extracción ni de representatividad.
+    day = today or datetime.now(timezone.utc).date()
+    relevant_ids = set(sample["ids_relevantes"])
+    current_ids, previous_ids = set(), set()
+    for observation in review_rows:
+        if observation.get("alcance") != "publicacion" or observation.get("fuente") not in {None, "mercadolibre_cl"}:
+            continue
+        review_id, raw_date, item_id, confidence = _review_fields(observation)
+        when = _as_date(raw_date)
+        if not review_id or item_id not in relevant_ids or confidence < 0.7 or not when:
+            continue
+        age = (day - when).days
+        if 0 <= age < 30:
+            current_ids.add(item_id)
+        elif 30 <= age < 90:
+            previous_ids.add(item_id)
+    denominator = len(relevant_ids)
+    current_coverage = len(current_ids) / denominator if denominator else None
+    previous_coverage = len(previous_ids) / denominator if denominator else None
     recency = recency_index(
         complete_reviews, today=today,
-        current_window_coverage=coverage,
-        previous_window_coverage=coverage,
+        current_window_coverage=current_coverage,
+        previous_window_coverage=previous_coverage,
         minimum_coverage=minimum_window_coverage,
     )
+    recency["nota_cobertura"] = "Fracción de publicaciones con reseña observada; no acredita extracción exhaustiva por ventana."
+
     decision = decide_sample(sample, recency, stable=stable_thresholds,
                              emergent=emergent_thresholds)
     return {"muestra": sample, "indice_recencia_muestra": recency,

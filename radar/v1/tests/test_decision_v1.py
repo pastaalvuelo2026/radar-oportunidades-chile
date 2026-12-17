@@ -46,7 +46,7 @@ class SampleDecisionTests(unittest.TestCase):
         bundle = assess_review_sample(rows, product_outcomes, [], platform="mercadolibre_cl",
             canonical_concept="comedero lento para perros", requested=50, today=TODAY)
         self.assertEqual(bundle["muestra"]["n_efectivo_resenas"], 40)
-        self.assertEqual(bundle["indice_recencia_muestra"]["estado"], "sin_actividad_observable")
+        self.assertEqual(bundle["indice_recencia_muestra"]["estado"], "no_calculable")
         self.assertEqual(bundle["decision"]["veredicto"], "NO_CUMPLE")
 
     def test_catalog_reviews_never_count_toward_demand_or_recency(self):
@@ -73,6 +73,23 @@ class SampleDecisionTests(unittest.TestCase):
         self.assertEqual(verified_review_outcome_listing_ids(actor_rows, ["MLC1", "MLC2", "MLC3"]),
                          {"MLC1", "MLC2"})
 
+    def test_ventana_previa_insuficiente_no_calcula(self):
+        idx = recency_index([review("recent", "MLC1", 2), review("previous", "MLC2", 45)],
+                            today=TODAY, current_window_coverage=0.5, previous_window_coverage=0.1)
+        self.assertIsNone(idx["indice_recencia_muestra"])
+        self.assertEqual(idx["razon"], "no_calculable_cobertura_insuficiente")
+
+    def test_indice_no_usa_cobertura_global_para_ventanas(self):
+        rows = listings(5)
+        outcomes = [{"record_type": "product", "product_id": f"MLC{i}", "verdict": "COMPLETE"} for i in range(5)]
+        result = assess_review_sample(rows, outcomes, [review("r", "MLC0", 2)],
+            platform="mercadolibre_cl", canonical_concept="comedero lento para perros", requested=5, today=TODAY)
+        idx = result["indice_recencia_muestra"]
+        self.assertEqual(result["muestra"]["cobertura_muestra"], 1)
+        self.assertEqual(idx["cobertura_actual"], .2)
+        self.assertEqual(idx["cobertura_previa"], 0)
+        self.assertIsNone(idx["indice_recencia_muestra"])
+
     def test_zero_previous_window_is_activity_emergent_in_sample(self):
         idx = recency_index([review("recent", "MLC1", 2)], today=TODAY,
                             current_window_coverage=0.5, previous_window_coverage=0.5)
@@ -89,7 +106,7 @@ class SampleDecisionTests(unittest.TestCase):
         self.assertIn("en_muestra_N_efectivo=42", decision["veredicto_texto"])
 
     def test_insufficient_sample_is_not_no_cumple(self):
-        sample = {"n_efectivo_resenas": 12, "n_unicos": 15, "n_relevantes": 12,
+        sample = {"n_efectivo_resenas": 4, "n_unicos": 15, "n_relevantes": 12,
                   "cobertura_muestra": 1, "resenas_publicacion_fechadas_90d": 0}
         self.assertEqual(decide_sample(sample, {})["veredicto"], "INDETERMINADO")
 
