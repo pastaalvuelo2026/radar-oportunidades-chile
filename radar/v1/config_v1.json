@@ -200,15 +200,17 @@
   },
   "fase_actual": "3d",
   "hyperbach": {
-    "max_reviews_por_publicacion": 50,
+    "max_reviews_por_publicacion": 15,
     "timeout_segundos": 300,
-    "limite_real_actor": "pendiente_de_verificacion_en_D4"
+    "limite_real_actor": "pendiente_de_verificacion_en_D4",
+    "site_pools": "own",
+    "date_from_dias": 90
   },
   "politica_enriquecimiento": {
     "resenas": {
       "publicaciones_a_enriquecer": "todas_las_relevantes",
       "si_presupuesto_no_alcanza": "reportar_pendientes_con_razon",
-      "tope_por_publicacion": 50
+      "tope_por_publicacion": 15
     },
     "detalle": {
       "publicaciones_a_enriquecer": "solo_finalistas_top_5",

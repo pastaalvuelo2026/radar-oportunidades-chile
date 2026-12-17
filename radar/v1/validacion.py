@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -20,7 +20,8 @@ class BudgetStop(RuntimeError):
 
 
 def actor_input(actor_id: str, query: str, *, max_items: int = 5,
-                target_urls: list[str] | None = None, max_reviews_per_product: int = 5) -> dict[str, Any]:
+                target_urls: list[str] | None = None, max_reviews_per_product: int = 5,
+                date_from_days: int | None = None, site_pools: str = "own") -> dict[str, Any]:
     if actor_id == "lergassy/mercadolibre-products-scraper":
         # This actor explicitly returns half of its normal dataset on Apify's
         # FREE tier; request 2x to validate the requested number of product rows.
@@ -42,9 +43,14 @@ def actor_input(actor_id: str, query: str, *, max_items: int = 5,
         # Reserve both in the dataset limit so 50 one-review probes can still
         # report the per-publication completeness/no-reviews status.
         output_rows = (max_reviews_per_product + 1) * len(urls)
-        return {"productUrls": urls, "maxItems": output_rows,
+        result = {"productUrls": urls, "maxItems": output_rows,
                 "maxReviewsPerProduct": max_reviews_per_product, "includeStarsOnly": False,
-                "sort": "newest", "sitePools": "own"}
+                "sort": "newest", "sitePools": site_pools}
+        if date_from_days is not None:
+            if date_from_days < 1:
+                raise ValueError("date_from_days debe ser positivo")
+            result["dateFrom"] = (datetime.now(timezone.utc).date() - timedelta(days=date_from_days)).isoformat()
+        return result
     raise ValueError(f"No hay constructor de input validado para {actor_id}")
 
 
