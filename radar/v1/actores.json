@@ -11,7 +11,7 @@
       "principal_o_respaldo": "respaldo",
       "validado": false,
       "contrato_pasa": false,
-      "fecha_validacion_estatica": null,
+      "fecha_validacion_estatica": "2026-12-17T17:36:54.326521Z",
       "fecha_prueba_dinamica": "2026-12-17T17:45:28.132226+00:00",
       "campos_minimos_cubiertos": [
         "item_id",
@@ -102,7 +102,8 @@
         "rate": 1019.247612,
         "provider": "open.er-api.com",
         "updated_at": "2026-12-17T00:02:32+00:00"
-      }
+      },
+      "nota_validacion_estatica": "Metadatos y pricing consultados en API autenticada de Apify; versión 0.2.22, evento apify-default-dataset-item USD 0.0015. Schema observado en dataset de la primera corrida; contrato dinámico global rechazado por segunda corrida fallida."
     },
     {
       "actor_id": "lergassy/mercadolibre-products-scraper",
