@@ -1,5 +1,7 @@
 # D6 — Enriquecimiento Hyperbach (2026-12-17)
 
+> **Corrección Fase 3e:** el veredicto y la cobertura de este reporte original contienen errores de denominador. Consultar [recomputación D6](2026-12-17-d6-recomputacion-3e.md) para el cálculo actualizado y las discrepancias de configuración.
+
 ## Ejecución
 
 - Concepto canónico: Comedero lento para perros.

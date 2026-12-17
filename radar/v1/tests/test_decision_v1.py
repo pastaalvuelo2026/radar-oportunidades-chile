@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 import unittest
 
+from radar.v1.captura import _confidence
 from radar.v1.decision_v1 import (analyze_sample, assess_review_sample, decide_sample, platform_views, recency_index,
                                    verified_review_outcome_listing_ids)
 
@@ -27,7 +28,7 @@ class SampleDecisionTests(unittest.TestCase):
         decision = decide_sample(data, {"estado": "no_calculable", "indice_recencia_muestra": None})
         self.assertEqual(data["n_solicitados"], 50)
         self.assertEqual(data["n_efectivo_resenas"], 5)
-        self.assertEqual(decision["razon"], "muestra_insuficiente_efectiva")
+        self.assertNotEqual(decision["razon"], "muestra_insuficiente_efectiva")
 
     def test_sample_counts_requested_returned_unique_relevant_and_reviewed(self):
         rows = listings(50) + [listings(1)[0], {"itemId": "MLC_EXTRA", "title": "Producto completamente distinto"}]
@@ -45,7 +46,7 @@ class SampleDecisionTests(unittest.TestCase):
         bundle = assess_review_sample(rows, product_outcomes, [], platform="mercadolibre_cl",
             canonical_concept="comedero lento para perros", requested=50, today=TODAY)
         self.assertEqual(bundle["muestra"]["n_efectivo_resenas"], 40)
-        self.assertEqual(bundle["indice_recencia_muestra"]["estado"], "sin_actividad_observable")
+        self.assertEqual(bundle["indice_recencia_muestra"]["estado"], "no_calculable")
         self.assertEqual(bundle["decision"]["veredicto"], "NO_CUMPLE")
 
     def test_catalog_reviews_never_count_toward_demand_or_recency(self):
@@ -72,6 +73,23 @@ class SampleDecisionTests(unittest.TestCase):
         self.assertEqual(verified_review_outcome_listing_ids(actor_rows, ["MLC1", "MLC2", "MLC3"]),
                          {"MLC1", "MLC2"})
 
+    def test_ventana_previa_insuficiente_no_calcula(self):
+        idx = recency_index([review("recent", "MLC1", 2), review("previous", "MLC2", 45)],
+                            today=TODAY, current_window_coverage=0.5, previous_window_coverage=0.1)
+        self.assertIsNone(idx["indice_recencia_muestra"])
+        self.assertEqual(idx["razon"], "no_calculable_cobertura_insuficiente")
+
+    def test_indice_no_usa_cobertura_global_para_ventanas(self):
+        rows = listings(5)
+        outcomes = [{"record_type": "product", "product_id": f"MLC{i}", "verdict": "COMPLETE"} for i in range(5)]
+        result = assess_review_sample(rows, outcomes, [review("r", "MLC0", 2)],
+            platform="mercadolibre_cl", canonical_concept="comedero lento para perros", requested=5, today=TODAY)
+        idx = result["indice_recencia_muestra"]
+        self.assertEqual(result["muestra"]["cobertura_muestra"], 1)
+        self.assertEqual(idx["cobertura_actual"], .2)
+        self.assertEqual(idx["cobertura_previa"], 0)
+        self.assertIsNone(idx["indice_recencia_muestra"])
+
     def test_zero_previous_window_is_activity_emergent_in_sample(self):
         idx = recency_index([review("recent", "MLC1", 2)], today=TODAY,
                             current_window_coverage=0.5, previous_window_coverage=0.5)
@@ -88,7 +106,7 @@ class SampleDecisionTests(unittest.TestCase):
         self.assertIn("en_muestra_N_efectivo=42", decision["veredicto_texto"])
 
     def test_insufficient_sample_is_not_no_cumple(self):
-        sample = {"n_efectivo_resenas": 12, "n_unicos": 15, "n_relevantes": 12,
+        sample = {"n_efectivo_resenas": 4, "n_unicos": 15, "n_relevantes": 12,
                   "cobertura_muestra": 1, "resenas_publicacion_fechadas_90d": 0}
         self.assertEqual(decide_sample(sample, {})["veredicto"], "INDETERMINADO")
 
@@ -106,6 +124,42 @@ class SampleDecisionTests(unittest.TestCase):
         decision = decide_sample(sample, {})
         self.assertEqual(decision["veredicto"], "CUMPLE")
         self.assertIn("en_muestra_N_efectivo=42", decision["veredicto_texto"])
+
+    def test_umbral_configurado_y_fallback(self):
+        sample = {"n_efectivo_resenas": 5, "n_unicos": 5, "n_relevantes": 5,
+                  "cobertura_muestra": 1, "resenas_publicacion_fechadas_90d": 0}
+        stable = {"muestra_efectiva_minima": 40, "cobertura_muestra_min": .3,
+                  "resenas_publicacion_90d_min": 15, "vendedores_con_stock_y_resenas_max": 5}
+        self.assertEqual(decide_sample(sample, {}, stable=stable, minimum_effective_config={"valor": 5})["veredicto"], "NO_CUMPLE")
+        with self.assertWarns(UserWarning):
+            self.assertEqual(decide_sample(sample, {}, stable=stable, minimum_effective_config={"valor": None})["razon"], "muestra_insuficiente_efectiva")
+        with self.assertRaises(ValueError):
+            decide_sample(sample, {}, stable={**stable, "muestra_efectiva_minima": None}, minimum_effective_config={"valor": None})
+
+    def test_heuristica_sinonimos_y_mixtos_d6(self):
+        concept = "comedero lento para perros"
+        cases = {
+            "bowl antiglotón": 0.4,
+            "plato lento perro": 0.67,
+            "comedero antiansiedad": 0.4,
+            "comedero antiansiedad para perro": 0.66,
+            "comedero lento para perros y gatos": 1.0,
+        }
+        for title, expected in cases.items():
+            with self.subTest(title=title):
+                self.assertEqual(_confidence(concept, title), expected)
+
+    def test_d6_catalog_no_reviews_does_not_cover_listing(self):
+        listings_ids = ["MLC4351520924", "MLC4759933188", "MLC4545007664"]
+        outcomes = [
+            {"record_type": "product", "product_id": "MLC4351520924", "verdict": "COMPLETE"},
+            {"record_type": "product", "product_id": "MLC4759933188", "verdict": "COMPLETE"},
+            {"record_type": "product", "product_id": "MLC79809837", "status": "no_reviews"},
+        ]
+        covered = verified_review_outcome_listing_ids(outcomes, listings_ids)
+        self.assertEqual(covered, {"MLC4351520924", "MLC4759933188"})
+        outcomes.append({"record_type": "product", "product_id": "MLC4545007664", "status": "no_reviews"})
+        self.assertIn("MLC4545007664", verified_review_outcome_listing_ids(outcomes, listings_ids))
 
     def test_platform_decisions_are_not_merged(self):
         result = platform_views({"mercadolibre_cl": {"veredicto": "CUMPLE"},

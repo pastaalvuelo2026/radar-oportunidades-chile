@@ -86,7 +86,7 @@ Cuando un campo no está disponible o su alcance no se puede confirmar, informa 
 
 ## 12. Modelo provisional de muestra y veredictos (Fase 3c)
 
-Los tamaños configurados son objetivos de solicitud, no garantías de representatividad. `sample_sizes` define 20/40/50 resultados solicitados por etapa y sus mínimos efectivos. Reporta por plataforma `N solicitados`, `N obtenidos`, `N únicos`, `N relevantes` y `N con reseñas recientes`. El N efectivo para evaluar reseñas es el número de publicaciones relevantes con resultado de extracción de reseñas verificable, incluidas las que el actor confirmó que no tenían reseñas; la cantidad de publicaciones que sí tienen reseñas recientes es una señal, nunca el denominador. Si el actor no informa resultado por publicación, no supongas cobertura completa. Menos de 40 resultados efectivos en validación produce `INDETERMINADO · muestra_insuficiente_efectiva`.
+Los tamaños configurados son objetivos de solicitud, no garantías de representatividad. `sample_sizes` define 20/40/50 resultados solicitados por etapa y sus mínimos efectivos. Reporta por plataforma `N solicitados`, `N obtenidos`, `N únicos`, `N relevantes` y `N con reseñas recientes`. El N efectivo para evaluar reseñas es el número de publicaciones relevantes con resultado de extracción de reseñas verificable, incluidas las que el actor confirmó que no tenían reseñas; la cantidad de publicaciones que sí tienen reseñas recientes es una señal, nunca el denominador. Si el actor no informa resultado por publicación, no supongas cobertura completa. El veredicto lee `n_efectivo_minimo.valor` como umbral único; tras la recalibración autorizada de la Fase 3d, ese valor es 5. `umbrales_v1_estable.muestra_efectiva_minima` solo sirve como fallback legacy con warning si el valor principal es null.
 
 Solo reseñas individuales fechadas, a nivel `publicacion`, `confianza_vinculo >= 0.7` y dentro de 90 días, cuentan como demanda directa de reseñas. Reseñas de catálogo se muestran aparte; nunca se asignan a un vendedor, se suman con las de publicación ni entran al gate o al índice de recencia. El sitio observado `MLC` no demuestra por sí solo la ubicación de quien reseñó; describe la reseña obtenida en el sitio Chile, no ubicación geográfica confirmada del autor.
 
@@ -94,7 +94,7 @@ Solo reseñas individuales fechadas, a nivel `publicacion`, `confianza_vinculo >
 
 Los veredictos de esta etapa son **solo sobre la muestra observada** y siempre incluyen N efectivo, relevancia y cobertura. Nunca los redactes como afirmaciones sobre todo el mercado. Faltan datos, N insuficiente o cobertura insuficiente → `INDETERMINADO`. Los NO_CUMPLE provisionales solo se permiten con al menos 40 publicaciones relevantes cuyo resultado de reseñas esté verificado: menos de 3 reseñas de publicación recientes (`demanda_debil_en_muestra`), más de 20 vendedores distintos con stock y reseñas (`muestra_concentrada`), o índice de recencia <0.5 con cobertura verificada en ambas ventanas (`actividad_declinante_en_muestra`). Esto no demuestra ausencia de demanda fuera de la muestra.
 
-`CUMPLE` provisional en ruta estable requiere N efectivo >=40, cobertura >=0.3, al menos 15 reseñas recientes de publicación y como máximo 5 vendedores distintos con stock y reseñas en la muestra. Ruta emergente requiere N efectivo >=40, cobertura >=0.3 y al menos 10 reseñas recientes de publicación, junto con índice >=1.5 o `actividad_emergente_en_muestra`. Estas reglas no calculan ventas, rentabilidad ni representatividad poblacional. Umbrales y etiquetas llevan `calibracion=provisional_v1`. No hay gate por dispersión de precio ni por P25 en v1.
+`CUMPLE` provisional en ruta estable requiere superar el umbral efectivo configurado, cobertura >=0.3, al menos 15 reseñas recientes de publicación y como máximo 5 vendedores distintos con stock y reseñas en la muestra. Ruta emergente requiere superar el umbral efectivo configurado, cobertura >=0.3 y al menos 10 reseñas recientes de publicación, junto con índice >=1.5 o `actividad_emergente_en_muestra`. En la configuración vigente, el umbral efectivo es 5; esto hace el gate ejecutable con muestras pequeñas y no implica representatividad. Estas reglas no calculan ventas, rentabilidad ni representatividad poblacional. Umbrales y etiquetas llevan `calibracion=provisional_v1`. No hay gate por dispersión de precio ni por P25 en v1.
 
 Mercado Libre y Falabella se reportan por separado. No se fusionan sus veredictos ni se usa “corroboración” como si sus indicadores fueran equivalentes; se puede describir evidencia de cada fuente en la ficha. El conteo de reseñas de catálogo dividido por reseñas de publicación **no** se interpreta como cobertura. La cobertura de reseñas es publicaciones relevantes con resultado de reseñas verificado / publicaciones relevantes.
 
@@ -109,3 +109,45 @@ La reutilización exige concepto, fuente/plataforma, país, entidad compuesta, a
 Para Hyperbach v1 configura `maxReviewsPerProduct=15`, `sitePools=own`, `dateFrom` a 90 días y lotes de hasta seis publicaciones (90 reseñas solicitadas como límite operativo provisional por llamada). El tamaño de lote es un control del sistema, no un límite confirmado del actor. MLC indica el sitio donde se publicó la reseña; no demuestra ubicación física ni residencia del reseñador.
 
 El mínimo de N efectivo queda pendiente de D4. No se calibra solo porque un actor devuelva cierto número: requiere revisar relevancia, cobertura de reseñas fechadas, variabilidad entre corridas y errores `CAPPED`/`no_reviews`. Hasta entonces, muestra insuficiente continúa como `INDETERMINADO`.
+
+## Fase 3e — definiciones para presentar D6
+
+- `covered`: IDs de publicaciones relevantes con resultado de reseñas `COMPLETE` o `no_reviews`, cuyo `product_id` coincide con el `itemId` de la muestra. Un `no_reviews` de catálogo no prueba que la publicación individual no tenga reseñas.
+- `n_efectivo_resenas = len(covered)`. Mide publicaciones con resultado completo identificadas por itemId, incluidas las que tienen cero reseñas.
+- `cobertura_muestra = len(covered) / len(relevant)`; si no hay relevantes, es null. Mide cobertura de resultados por publicación, no la del mercado ni la de cada ventana temporal.
+- `proporcion_resenas_publicacion_chile_catalogo_chile`: conteo de reseñas recientes de publicación con país declarado Chile y confianza >=0.7 dividido por conteo de reseñas recientes de catálogo con país declarado Chile. Es descriptiva, no es cobertura ni cuota de mercado; si el denominador es cero, es null.
+- `publicaciones_viables_gate_resenas`: cantidad de itemId distintos con al menos una reseña de publicación fechada <=90 días, confianza >=0.7 y país declarado Chile. Es un conteo de señal, no una aprobación del gate. No confundirlo con `n_efectivo_resenas`.
+
+```text
+publicaciones relevantes ── resultado completo por itemId ──> covered ──> N efectivo y cobertura
+reseñas observadas ── publicación + fecha + confianza + país declarado ──> publicaciones viables
+reseñas observadas ── conteos de publicación y catálogo con país declarado ──> proporción descriptiva
+```
+
+En D6, sobre las cinco publicaciones revisadas manualmente: covered=2, cobertura=2/5=40%, proporción descriptiva=1/26=3.85% y publicaciones viables=1. Sobre los diez resultados, la heurística automática considera ocho relevantes y la cobertura es 2/8=25%. El umbral de decisión automático configurado en `umbrales_v1_estable` sigue en 40 aunque `n_efectivo_minimo.valor` indique 5; resolver esa discrepancia antes de usarlo para una decisión operativa. La cobertura global de publicaciones no verifica por sí sola la cobertura de cada ventana temporal.
+
+Las reseñas de catálogo son señal informativa, no demanda Chile ni entrada al gate. Si no existe evidencia del alcance de `vendidos_texto`, presentarlo como desconocido; la ausencia de catalog_product_id no prueba alcance de publicación.
+
+## Fase 3e — heurística de coincidencia de palabras
+
+`captura._confidence` normaliza tokens y reconoce reemplazos como `slow feeder` → `comedero lento`, `antivoracidad` y `anti ansiedad` → `lento`, y `cuenco`/`cuencos` → `comedero`. No es un filtro semántico estricto ni comprueba exclusividad para perros: puede admitir artículos para perros y gatos y productos genéricos. La revisión estricta de las cinco publicaciones de D4 fue manual.
+
+`bowl antiglotón` no tiene reemplazo reconocido (0.40 para el concepto D6); `plato lento perro` obtiene 0.67 y pasa el corte >=0.67 aunque no se normalice `plato`; `comedero antiansiedad` escrito junto no se reemplaza (0.40; con `para perro`, 0.66). Es sensible a las palabras presentes y conservadora con sinónimos no reconocidos. No aplicar estos valores a otros conceptos sin reevaluarlos.
+
+## Fase 3e-2 — umbral y presentación
+
+`n_efectivo_minimo.valor` es el umbral del veredicto. `umbrales_v1_estable.muestra_efectiva_minima` es legacy y se usa solo con advertencia si el valor principal es null; si faltan ambos, error. Para Fase 4 mostrar por separado el número de publicaciones relevantes según la heurística y, si existe, el número confirmado por revisión manual; nunca inventar un número manual. Advertir que la heurística de coincidencia de palabras puede admitir productos mixtos y requiere revisión manual en casos ambiguos.
+
+Para recencia se informa por separado la fracción de publicaciones relevantes con al menos una reseña de publicación observada y confianza >=0.7 en cada ventana: 0–29 y 30–89 días. Si alguna fracción es menor a 0.3 o no se conoce, el índice es null con razón `no_calculable_cobertura_insuficiente`. Esta fracción es presencia observada, no prueba de extracción exhaustiva para la ventana; no justifica inferir crecimiento del mercado. Reseñas de catálogo quedan fuera.
+
+Recomputación D6 con cinco publicaciones revisadas manualmente: N efectivo=2, cobertura global=40%, fracción observada ventana actual=20%, previa=20%; índice=null y veredicto `INDETERMINADO · muestra_insuficiente · N_efectivo=2 < 5`. Las cifras reemplazan el resultado anterior que pasó la cobertura global a ambas ventanas.
+
+## Fase 4 — presentación en Sheets
+
+`drive_v1.js` publica únicamente en el Sheet separado **Radar v1**. Las seis pestañas usan el prefijo `v1 ·`; el piloto y su Sheet no se modifican. Las tablas de publicaciones conservan orden de búsqueda y no expresan mérito. Las columnas `relevante_automatico` y `enriquecida_d6` son hechos distintos; un número de revisión manual solo se muestra si quedó registrado explícitamente.
+
+El score se calcula con las siete dimensiones configuradas y renormaliza los pesos de las dimensiones presentes. Un valor ausente se excluye, nunca se convierte en cero. Si cobertura de dimensiones <0.6 o no hay demanda local directa suficiente, el score queda null y la hoja muestra `—` con razón. El score es provisional, no es probabilidad de éxito ni rentabilidad.
+
+`v1 · Cómo leer esto` se genera desde `radar/v1/fields_meta.json`. Los nulos se presentan como faltantes, la ficha muestra fecha de captura y advierte que precio/stock vencen después de siete días. Las reseñas de catálogo son informativas y quedan fuera del gate R1–R6. `vendidos_texto_alcance` se marca `desconocido` cuando el payload no demuestra si el contador corresponde al listing o al catálogo.
+
+En la captura D6, la clasificación automática incluye 8 de 10 títulos y la entrada enriquecida por Hyperbach contiene 5 publicaciones. No se presenta la selección de enriquecimiento como una revisión manual del filtro; la discrepancia aparece como advertencia y ambos conteos permanecen separados.

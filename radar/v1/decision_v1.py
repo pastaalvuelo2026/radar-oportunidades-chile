@@ -8,6 +8,9 @@ de catálogo, porque no son un denominador de cobertura ni evidencia de Chile.
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
+import json
+from pathlib import Path
+import warnings
 from typing import Any, Iterable
 
 from .captura import _confidence
@@ -217,7 +220,7 @@ def recency_index(
     }
     if not cov_ok:
         return common | {"indice_recencia_muestra": None, "estado": "no_calculable",
-                         "razon": "cobertura_de_ventanas_no_verificada_o_menor_a_0.3"}
+                         "razon": "no_calculable_cobertura_insuficiente"}
     cur = len(ids_current) / 30
     prev = len(ids_previous) / 60
     if prev == 0 and cur > 0:
@@ -239,12 +242,24 @@ def decide_sample(
     *,
     stable: dict[str, Any] | None = None,
     emergent: dict[str, Any] | None = None,
+    minimum_effective_config: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Aplica gates provisionales y solo emite conclusión sobre la muestra."""
     stable = stable or {"muestra_efectiva_minima": 40, "resenas_publicacion_90d_min": 15,
                         "vendedores_con_stock_y_resenas_max": 5, "cobertura_muestra_min": 0.3}
     emergent = emergent or {"muestra_efectiva_minima": 40, "resenas_publicacion_90d_min": 10,
                             "indice_recencia_muestra_min": 1.5}
+    if minimum_effective_config is None:
+        minimum_effective_config = json.loads(Path(__file__).with_name("config_v1.json").read_text(encoding="utf-8")).get("n_efectivo_minimo", {})
+    threshold = minimum_effective_config.get("valor")
+    if threshold is None:
+        threshold = stable.get("muestra_efectiva_minima")
+        if threshold is None:
+            raise ValueError("Falta n_efectivo_minimo.valor y el umbral legacy")
+        warnings.warn("n_efectivo_minimo no calibrado; se usa umbral legacy", UserWarning, stacklevel=2)
+    if isinstance(threshold, bool) or int(threshold) < 1:
+        raise ValueError("n_efectivo_minimo debe ser entero positivo")
+    threshold = int(threshold)
     n = int(sample.get("n_efectivo_resenas", 0))
     rel_n = int(sample.get("n_unicos", 0))
     relevant = int(sample.get("n_relevantes", 0))
@@ -258,9 +273,9 @@ def decide_sample(
               "relevancia": relevance, "cobertura_muestra": coverage,
               "resenas_publicacion_90d": reviews, "vendedores_con_stock_y_resenas": sellers,
               "alcance_veredicto": "solo_muestra_observada", "calibracion": "provisional_v1"}
-    if n < int(stable["muestra_efectiva_minima"]):
+    if n < threshold:
         return prefix | {"veredicto": "INDETERMINADO", "razon": "muestra_insuficiente_efectiva",
-                         "veredicto_texto": f"INDETERMINADO · muestra_insuficiente · N_efectivo={n} < {stable['muestra_efectiva_minima']}"}
+                         "veredicto_texto": f"INDETERMINADO · muestra_insuficiente · N_efectivo={n} < {threshold}"}
     if coverage is None or float(coverage) < float(stable["cobertura_muestra_min"]):
         return prefix | {"veredicto": "INDETERMINADO", "razon": "cobertura_insuficiente",
                          "veredicto_texto": f"INDETERMINADO · cobertura_insuficiente · cobertura={coverage}"}
@@ -322,6 +337,14 @@ def assess_review_sample(
     """
     listing_rows = list(listings)
     actor_rows = list(actor_review_rows)
+    configured = json.loads(Path(__file__).with_name("config_v1.json").read_text(encoding="utf-8")).get("n_efectivo_minimo", {})
+    if configured.get("valor") is not None:
+        minimum_effective = int(configured["valor"])
+    elif stable_thresholds and stable_thresholds.get("muestra_efectiva_minima") is not None:
+        warnings.warn("n_efectivo_minimo no calibrado; se usa umbral legacy", UserWarning, stacklevel=2)
+        minimum_effective = int(stable_thresholds["muestra_efectiva_minima"])
+    else:
+        raise ValueError("Falta n_efectivo_minimo.valor y el umbral legacy")
     review_rows = list(review_observations)
     listing_ids = [
         local_id for row in listing_rows
@@ -339,13 +362,34 @@ def assess_review_sample(
         _, _, item_id, _ = _review_fields(observation)
         if item_id in complete_ids:
             complete_reviews.append(observation)
-    coverage = sample["cobertura_muestra"]
+    # Fracción con reseña observada, separada para cada ventana; no es
+    # prueba de exhaustividad de extracción ni de representatividad.
+    day = today or datetime.now(timezone.utc).date()
+    relevant_ids = set(sample["ids_relevantes"])
+    current_ids, previous_ids = set(), set()
+    for observation in review_rows:
+        if observation.get("alcance") != "publicacion" or observation.get("fuente") not in {None, "mercadolibre_cl"}:
+            continue
+        review_id, raw_date, item_id, confidence = _review_fields(observation)
+        when = _as_date(raw_date)
+        if not review_id or item_id not in relevant_ids or confidence < 0.7 or not when:
+            continue
+        age = (day - when).days
+        if 0 <= age < 30:
+            current_ids.add(item_id)
+        elif 30 <= age < 90:
+            previous_ids.add(item_id)
+    denominator = len(relevant_ids)
+    current_coverage = len(current_ids) / denominator if denominator else None
+    previous_coverage = len(previous_ids) / denominator if denominator else None
     recency = recency_index(
         complete_reviews, today=today,
-        current_window_coverage=coverage,
-        previous_window_coverage=coverage,
+        current_window_coverage=current_coverage,
+        previous_window_coverage=previous_coverage,
         minimum_coverage=minimum_window_coverage,
     )
+    recency["nota_cobertura"] = "Fracción de publicaciones con reseña observada; no acredita extracción exhaustiva por ventana."
+
     decision = decide_sample(sample, recency, stable=stable_thresholds,
                              emergent=emergent_thresholds)
     return {"muestra": sample, "indice_recencia_muestra": recency,
