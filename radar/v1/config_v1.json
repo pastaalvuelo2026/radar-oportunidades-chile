@@ -1,0 +1,144 @@
+{
+  "version": "v1",
+  "pais": "CL",
+  "moneda": "CLP",
+  "pesos_version": "v1",
+  "pesos": {
+    "demanda_local": 30,
+    "tendencia_busqueda": 15,
+    "brecha_competitiva": 20,
+    "evolucion_marketplace": 10,
+    "intencion_social": 15,
+    "meta_ads": 5,
+    "estacionalidad": 5
+  },
+  "score_display_scale": 100,
+  "score_min_coverage": 0.6,
+  "coverage_dimensions": 7,
+  "dispersion_precio_estado": "no_calculada_v1",
+  "delta_tendencia": {
+    "umbral_porcentual": 15,
+    "ventana_dias": {
+      "min": 14,
+      "max": 30
+    },
+    "fuente_primaria": "google_trends",
+    "fuentes_fallback": [
+      "reviews_count_ml_fechadas",
+      "reviews_count_falabella_fechadas"
+    ],
+    "vendidos_texto_uso": "informativo_no_gate",
+    "comparabilidad": [
+      "mismo_concepto_id",
+      "mismo_parametros_hash_metodo",
+      "mismo_metodo_muestreo",
+      "periodos_compatibles"
+    ],
+    "sin_delta_comparable": "INDETERMINADO"
+  },
+  "demanda_directa": {
+    "gate_cumple": true,
+    "muestra_minima_listings": 10,
+    "reviews_individuales_fechadas": true,
+    "ventana_reviews_dias": 90,
+    "vendidos_texto_alcances_elegibles": [
+      "publicacion",
+      "catalogo_solo_si_chile_only_confirmado"
+    ],
+    "contador_catalogo_geografia_desconocida": "informativo_no_gate",
+    "contador_agregado_sin_fechas": "no_satisface_reviews_directas",
+    "si_falta": "INDETERMINADO_sin_demanda_directa"
+  },
+  "gate_estable_brecha": {
+    "demanda_directa": {
+      "muestra_minima_listings": 10,
+      "ventana_reviews_dias": 90
+    },
+    "senal_brecha": {
+      "caminos": [
+        {
+          "tipo": "monopolio_trivial",
+          "condicion": "vendedores_activos_con_stock == 1",
+          "grupo_comparable_requerido": false
+        },
+        {
+          "tipo": "percentil_25",
+          "condicion": "vendedores_activos <= P25",
+          "minimo_grupo": 10,
+          "unidad_grupo": "conceptos",
+          "misma_fuente": true,
+          "mismo_metodo_muestreo": true,
+          "mismo_parametros_hash_metodo": true
+        }
+      ]
+    },
+    "si_falta_demanda": "INDETERMINADO_sin_demanda_directa",
+    "si_falta_brecha": "INDETERMINADO_sin_senal_brecha_medible",
+    "calibracion": "provisional_v1"
+  },
+  "percentil_25_vendedores": {
+    "minimo_grupo": 10,
+    "unidad_grupo": "conceptos",
+    "aplica_solo_con_grupo_comparable": true,
+    "misma_fuente": true,
+    "mismo_metodo_muestreo": true,
+    "mismo_parametros_hash_metodo": true,
+    "sin_grupo_suficiente": "no_disponible",
+    "calibracion": "provisional"
+  },
+  "calibracion_ventas": "sin_calibrar_v1",
+  "estimacion_ventas": "no_disponible_v1",
+  "validacion_actores": {
+    "cap_por_actor_clp": 300,
+    "limite_total_setup_clp": 1500,
+    "max_items_por_corrida": 5,
+    "corridas_dinamicas": 2,
+    "verificar_costo_antes_de_cada_prueba": true,
+    "incluir_proxy_y_tipo_cambio": true,
+    "si_excede": "validacion_pendiente_presupuesto"
+  },
+  "presupuesto": {
+    "tope_barrida_clp": 3000,
+    "topes_etapa": {
+      "descubrimiento": 500,
+      "shortlist": 1000,
+      "validacion": 1500
+    },
+    "control_activo": true,
+    "nota": "Gasto típico observado bajo el tope; el freno de presupuesto se mantiene activo."
+  },
+  "reuse_windows_dias": {
+    "listing_estructura": 7,
+    "precio_stock": 1,
+    "catalogo_atributos": 7,
+    "reviews": 30,
+    "google_trends_serie": 7,
+    "tiktok_video": 7,
+    "meta_ads_estado": 3
+  },
+  "cache_policy": {
+    "consulta_informativa": "reuse_dentro_ventana",
+    "consulta_tracking": "force_new_capture",
+    "consulta_crecimiento": "force_new_capture_obligatorio"
+  },
+  "tracking": {
+    "cadencia_finalistas": "manual_semanal",
+    "scheduler_v1": false,
+    "delta_minimo_snapshots": 2,
+    "series_de_3_o_mas_snapshots": "fuera_de_calculo_v1"
+  },
+  "group_hash": {
+    "parametros_hash_incluye_concepto": false,
+    "input_hash_incluye_consulta": true,
+    "nota": "parametros_hash representa fuente y método comparable; input_hash conserva la consulta para idempotencia."
+  },
+  "scope": {
+    "marketplace_core": [
+      "mercadolibre_cl",
+      "falabella_cl"
+    ],
+    "social_signals_are_indirect": true,
+    "cross_platform_product_autolink": false,
+    "pilot_data_migration": false
+  }
+}

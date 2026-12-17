@@ -1,3 +1,8 @@
+## Nota de reconciliación (v1)
+Ver `AGENTS_V1.md` para el modelo v1 (radar por concepto).
+Las reglas de `producto_id`/`familia_id` y matching cross-platform aplican
+solo al piloto. No modificar sin coordinar con v1.
+
 # AGENTE 01 — RADAR DE OPORTUNIDADES COMERCIALES
 # INVESTIGACIÓN DE MERCADO — CHILE
 # VERSIÓN 1.0 — PILOTO
