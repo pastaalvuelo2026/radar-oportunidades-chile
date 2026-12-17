@@ -1,0 +1,33 @@
+{
+  "status": "succeeded",
+  "run_id": "mock-run-001",
+  "items": [
+    {
+      "itemId": "MLC1234567890",
+      "title": "Comedero lento para perros",
+      "price": 12990,
+      "currency": "CLP",
+      "url": "https://www.mercadolibre.cl/item/p/MLC1234567890",
+      "observaciones": [
+        {
+          "fuente": "mercadolibre_cl",
+          "entidad_tipo": "publicacion",
+          "entidad_id_local": "MLC1234567890",
+          "entidad_clave_compuesta": "mercadolibre_cl:publicacion:MLC1234567890",
+          "metrica": "vendidos_texto",
+          "valor_original": "+50 vendidos",
+          "valor_normalizado": {"texto": "+50 vendidos"},
+          "alcance": "publicacion",
+          "alcance_senal": "no_aplica",
+          "confianza_vinculo": 1.0,
+          "geografia_ventas": "desconocida",
+          "actor_id": "example/mock-marketplace",
+          "actor_version": "fixture-1",
+          "run_id": "mock-run-001",
+          "url": "https://www.mercadolibre.cl/item/p/MLC1234567890",
+          "indice_registro": 0
+        }
+      ]
+    }
+  ]
+}
