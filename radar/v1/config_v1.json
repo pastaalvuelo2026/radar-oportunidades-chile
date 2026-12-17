@@ -130,39 +130,49 @@
   },
   "percentil_25_calibracion_v2_pendiente": true,
   "validacion_actores": {
-    "cap_por_actor_clp": 800,
-    "limite_total_setup_clp": 2000,
+    "cap_por_actor_clp": 1500,
     "max_items_por_corrida": 5,
     "corridas_dinamicas": 2,
     "verificar_costo_antes_de_cada_prueba": true,
     "incluir_proxy_y_tipo_cambio": true,
     "si_excede": "validacion_pendiente_presupuesto",
-    "override_por_actor_extra_clp": 200,
-    "cap_efectivo_por_actor_clp": 1000,
+    "override_por_actor_extra_clp": 500,
+    "cap_efectivo_por_actor_clp": 2000,
     "override_requiere_ok_chat": true,
     "override_expira_horas": 24,
     "overrides_temporales": []
   },
   "presupuesto": {
+    "tipo_cambio_clp_usd": 900,
+    "niveles": {
+      "global_mensual_usd": 100,
+      "por_concepto_mensual_clp": 3000,
+      "por_barrida_clp": 3000,
+      "por_actor_clp": 1500,
+      "override_actor_max_clp": 500
+    },
+    "renovacion": {
+      "dia_renovacion": 1,
+      "hora_renovacion_utc": "00:00",
+      "requiere_confirmacion": false
+    },
+    "alertas": {
+      "porcentaje_alerta_leve": 50,
+      "porcentaje_alerta_grave": 80,
+      "porcentaje_pausa": 100
+    },
     "tope_barrida_clp": 3000,
     "topes_etapa": {
       "descubrimiento": 500,
       "shortlist": 1000,
       "validacion": 1500
     },
-    "fase_actual": "3c",
-    "tope_fase_actual_clp": 1500,
-    "topes_fase_clp": {
-      "3b": 2000,
-      "3c": 1500,
-      "4": 1000
-    },
-    "tope_global_v1_clp": 4500,
-    "pausar_al_porcentaje_fase": 80,
     "pausar_si_costo_real_vs_estimado_pct": 50,
     "control_activo": true,
     "margen_estimacion": 0.5,
-    "nota": "El límite global y los topes de fase son acumulativos; no ejecutar si se supera cualquiera."
+    "nota": "Tope global mensual renovable en USD; los topes por etapa y por operación siguen activos como frenos adicionales.",
+    "nota_renovable": "El límite global es mensual y en USD; límites locales se aplican individualmente. Override de actor no levanta los topes global ni por concepto.",
+    "porcentaje_pausa_global_mensual": 100
   },
   "reuse_windows_dias": {
     "listing_estructura": 7,
@@ -204,17 +214,25 @@
     "timeout_segundos": 300,
     "limite_real_actor": "pendiente_de_verificacion_en_D4",
     "site_pools": "own",
-    "date_from_dias": 90
+    "date_from_dias": 90,
+    "max_resenas_totales_por_llamada_provisional": 90,
+    "nota_site_pools": "site_pools=own describe reseñas publicadas en MLC, no confirma residencia ni ubicación física del autor."
   },
   "politica_enriquecimiento": {
     "resenas": {
       "publicaciones_a_enriquecer": "todas_las_relevantes",
       "si_presupuesto_no_alcanza": "reportar_pendientes_con_razon",
-      "tope_por_publicacion": 15
+      "tope_por_publicacion": 15,
+      "tamano_lote_publicaciones": 6
     },
     "detalle": {
       "publicaciones_a_enriquecer": "solo_finalistas_top_5",
       "si_presupuesto_no_alcanza": "reducir_finalistas"
     }
+  },
+  "n_efectivo_minimo": {
+    "valor": null,
+    "recalibrado_por": "D4_pendiente",
+    "razon": "No fijar el mínimo con base en una sola respuesta del actor; calibrar cobertura, variabilidad y errores observados."
   }
 }

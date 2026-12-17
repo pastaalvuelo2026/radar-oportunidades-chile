@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+from threading import Lock
+
+
+_TEST_BUDGET_LOCK = Lock()
+
 
 def estimate_actor_cost(actor: dict, event_counts: dict[str, float], *, usd_to_clp: float, proxy_gb: float = 0) -> dict:
     if usd_to_clp <= 0 or proxy_gb < 0:
@@ -41,3 +46,25 @@ def check_stage_budget(estimates: list[dict], *, stage: str, config: dict, margi
         "dentro_del_tope": maximum <= cap,
         "estado": "planificada" if maximum <= cap else "detenida_presupuesto",
     }
+
+
+def enrichment_batches(targets: list[str], *, role: str, reviews_per_target: int = 15,
+                       max_review_rows_per_call: int = 90) -> list[list[str]]:
+    """Split Hyperbach work into safe batches while keeping other roles whole."""
+    if role != "resenas":
+        return [targets] if targets else []
+    if reviews_per_target < 1 or max_review_rows_per_call < 1:
+        raise ValueError("Límites de reseñas deben ser positivos")
+    size = max(1, min(6, max_review_rows_per_call // reviews_per_target))
+    return [targets[i:i + size] for i in range(0, len(targets), size)]
+
+
+def try_reserve_memory_ledger(ledger: dict, *, reservation_id: str, amount_usd: float,
+                              cap_usd: float) -> bool:
+    """Atomic deterministic ledger used by concurrency tests, not production storage."""
+    with _TEST_BUDGET_LOCK:
+        reserved = sum(float(v) for v in ledger.values())
+        if amount_usd < 0 or reserved + amount_usd > cap_usd:
+            return False
+        ledger[reservation_id] = amount_usd
+        return True
