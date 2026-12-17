@@ -127,3 +127,9 @@ reseñas observadas ── conteos de publicación y catálogo con país declara
 En D6, sobre las cinco publicaciones revisadas manualmente: covered=2, cobertura=2/5=40%, proporción descriptiva=1/26=3.85% y publicaciones viables=1. Sobre los diez resultados, la heurística automática considera ocho relevantes y la cobertura es 2/8=25%. El umbral de decisión automático configurado en `umbrales_v1_estable` sigue en 40 aunque `n_efectivo_minimo.valor` indique 5; resolver esa discrepancia antes de usarlo para una decisión operativa. La cobertura global de publicaciones no verifica por sí sola la cobertura de cada ventana temporal.
 
 Las reseñas de catálogo son señal informativa, no demanda Chile ni entrada al gate. Si no existe evidencia del alcance de `vendidos_texto`, presentarlo como desconocido; la ausencia de catalog_product_id no prueba alcance de publicación.
+
+## Fase 3e — heurística de coincidencia de palabras
+
+`captura._confidence` normaliza tokens y reconoce reemplazos como `slow feeder` → `comedero lento`, `antivoracidad` y `anti ansiedad` → `lento`, y `cuenco`/`cuencos` → `comedero`. No es un filtro semántico estricto ni comprueba exclusividad para perros: puede admitir artículos para perros y gatos y productos genéricos. La revisión estricta de las cinco publicaciones de D4 fue manual.
+
+`bowl antiglotón` no tiene reemplazo reconocido (0.40 para el concepto D6); `plato lento perro` obtiene 0.67 y pasa el corte >=0.67 aunque no se normalice `plato`; `comedero antiansiedad` escrito junto no se reemplaza (0.40; con `para perro`, 0.66). Es sensible a las palabras presentes y conservadora con sinónimos no reconocidos. No aplicar estos valores a otros conceptos sin reevaluarlos.

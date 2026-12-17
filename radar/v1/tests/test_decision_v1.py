@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 import unittest
 
+from radar.v1.captura import _confidence
 from radar.v1.decision_v1 import (analyze_sample, assess_review_sample, decide_sample, platform_views, recency_index,
                                    verified_review_outcome_listing_ids)
 
@@ -106,6 +107,31 @@ class SampleDecisionTests(unittest.TestCase):
         decision = decide_sample(sample, {})
         self.assertEqual(decision["veredicto"], "CUMPLE")
         self.assertIn("en_muestra_N_efectivo=42", decision["veredicto_texto"])
+
+    def test_heuristica_sinonimos_y_mixtos_d6(self):
+        concept = "comedero lento para perros"
+        cases = {
+            "bowl antiglotón": 0.4,
+            "plato lento perro": 0.67,
+            "comedero antiansiedad": 0.4,
+            "comedero antiansiedad para perro": 0.66,
+            "comedero lento para perros y gatos": 1.0,
+        }
+        for title, expected in cases.items():
+            with self.subTest(title=title):
+                self.assertEqual(_confidence(concept, title), expected)
+
+    def test_d6_catalog_no_reviews_does_not_cover_listing(self):
+        listings_ids = ["MLC4351520924", "MLC4759933188", "MLC4545007664"]
+        outcomes = [
+            {"record_type": "product", "product_id": "MLC4351520924", "verdict": "COMPLETE"},
+            {"record_type": "product", "product_id": "MLC4759933188", "verdict": "COMPLETE"},
+            {"record_type": "product", "product_id": "MLC79809837", "status": "no_reviews"},
+        ]
+        covered = verified_review_outcome_listing_ids(outcomes, listings_ids)
+        self.assertEqual(covered, {"MLC4351520924", "MLC4759933188"})
+        outcomes.append({"record_type": "product", "product_id": "MLC4545007664", "status": "no_reviews"})
+        self.assertIn("MLC4545007664", verified_review_outcome_listing_ids(outcomes, listings_ids))
 
     def test_platform_decisions_are_not_merged(self):
         result = platform_views({"mercadolibre_cl": {"veredicto": "CUMPLE"},
