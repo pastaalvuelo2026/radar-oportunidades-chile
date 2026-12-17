@@ -89,7 +89,7 @@
       "nombre_simple": "Texto de ventas mostrado",
       "alcance": "publicacion_o_catalogo",
       "definicion": "Texto original tal como se observa, por ejemplo +500 vendidos.",
-      "no_demuestra": "No es cifra exacta, ventas mensuales ni ventas de un vendedor si el alcance es catálogo."
+      "no_demuestra": "No es cifra exacta, ventas mensuales ni ventas de un vendedor si el alcance es catálogo. Sin catalog_product_id claro, presentar alcance desconocido: la ausencia del ID no prueba atribución a la publicación o al vendedor."
     },
     {
       "campo": "vendidos_catalogo_ml",
@@ -181,7 +181,8 @@
       "nombre_simple": "Publicaciones con resultado de reseñas verificable",
       "alcance": "muestra_y_fuente",
       "definicion": "Publicaciones relevantes para las que el actor confirmó un resultado completo, incluso cero reseñas.",
-      "no_demuestra": "No se puede inferir de las publicaciones que simplemente aparecieron en la búsqueda."
+      "no_demuestra": "No se puede inferir de las publicaciones que simplemente aparecieron en la búsqueda.",
+      "formula": "len(covered): IDs relevantes con resultado COMPLETE o no_reviews que coincide con itemId"
     },
     {
       "campo": "cobertura_muestra",
@@ -189,7 +190,8 @@
       "nombre_simple": "Cobertura de revisión de la muestra",
       "alcance": "muestra_y_fuente",
       "definicion": "Publicaciones relevantes con resultado de reseñas verificable / publicaciones relevantes.",
-      "no_demuestra": "No es reseñas de publicación dividido por reseñas de catálogo ni cobertura del mercado total."
+      "no_demuestra": "No mide cobertura del mercado, de cada ventana temporal ni reseñas de publicación dividido por reseñas de catálogo.",
+      "formula": "len(covered) / len(relevant), o null si relevant está vacío"
     },
     {
       "campo": "indice_recencia_muestra",
@@ -334,6 +336,32 @@
       "alcance": "costo",
       "definicion": "Identifica conversiones históricas CLP/USD hechas con FX aproximado.",
       "no_demuestra": "No representa un cargo USD observado de Apify."
+    },
+    {
+      "campo": "proporcion_resenas_publicacion_chile_catalogo_chile",
+      "tipo": "numeric_o_null",
+      "nombre_simple": "Proporción descriptiva de reseñas con país declarado Chile",
+      "alcance": "muestra_y_fuente",
+      "formula": "reseñas de publicación con país declarado Chile, fecha <=90d y confianza >=0.7 / reseñas de catálogo con país declarado Chile y fecha <=90d; null si denominador cero",
+      "definicion": "Comparación descriptiva de dos conteos observados de distinto alcance.",
+      "no_demuestra": "No es cobertura ni cuota de mercado; conjuntos distintos pueden solaparse."
+    },
+    {
+      "campo": "publicaciones_viables_gate_resenas",
+      "tipo": "integer",
+      "nombre_simple": "Publicaciones con reseña reciente y país declarado Chile",
+      "alcance": "muestra_y_fuente",
+      "formula": "count distinct itemId con reseña de publicación fechada <=90d, confianza >=0.7 y reviewer_country=Chile",
+      "definicion": "Cuenta publicaciones con la señal observada; se calcula separadamente de n_efectivo_resenas.",
+      "no_demuestra": "No valida por sí sola el gate ni el lugar de compra."
+    },
+    {
+      "campo": "heuristica_coincidencia_palabras",
+      "tipo": "numeric",
+      "nombre_simple": "Coincidencia de palabras del título",
+      "alcance": "publicacion_y_concepto",
+      "definicion": "_confidence normaliza tokens y aplica reemplazos como slow feeder, antivoracidad, anti ansiedad y cuenco. No es verificación semántica.",
+      "no_demuestra": "Puede perder bowl antiglotón y antiansiedad junto y admitir artículos mixtos; plato lento perro obtiene 0.67 para este concepto."
     }
   ]
 }

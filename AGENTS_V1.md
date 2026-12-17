@@ -109,3 +109,21 @@ La reutilización exige concepto, fuente/plataforma, país, entidad compuesta, a
 Para Hyperbach v1 configura `maxReviewsPerProduct=15`, `sitePools=own`, `dateFrom` a 90 días y lotes de hasta seis publicaciones (90 reseñas solicitadas como límite operativo provisional por llamada). El tamaño de lote es un control del sistema, no un límite confirmado del actor. MLC indica el sitio donde se publicó la reseña; no demuestra ubicación física ni residencia del reseñador.
 
 El mínimo de N efectivo queda pendiente de D4. No se calibra solo porque un actor devuelva cierto número: requiere revisar relevancia, cobertura de reseñas fechadas, variabilidad entre corridas y errores `CAPPED`/`no_reviews`. Hasta entonces, muestra insuficiente continúa como `INDETERMINADO`.
+
+## Fase 3e — definiciones para presentar D6
+
+- `covered`: IDs de publicaciones relevantes con resultado de reseñas `COMPLETE` o `no_reviews`, cuyo `product_id` coincide con el `itemId` de la muestra. Un `no_reviews` de catálogo no prueba que la publicación individual no tenga reseñas.
+- `n_efectivo_resenas = len(covered)`. Mide publicaciones con resultado completo identificadas por itemId, incluidas las que tienen cero reseñas.
+- `cobertura_muestra = len(covered) / len(relevant)`; si no hay relevantes, es null. Mide cobertura de resultados por publicación, no la del mercado ni la de cada ventana temporal.
+- `proporcion_resenas_publicacion_chile_catalogo_chile`: conteo de reseñas recientes de publicación con país declarado Chile y confianza >=0.7 dividido por conteo de reseñas recientes de catálogo con país declarado Chile. Es descriptiva, no es cobertura ni cuota de mercado; si el denominador es cero, es null.
+- `publicaciones_viables_gate_resenas`: cantidad de itemId distintos con al menos una reseña de publicación fechada <=90 días, confianza >=0.7 y país declarado Chile. Es un conteo de señal, no una aprobación del gate. No confundirlo con `n_efectivo_resenas`.
+
+```text
+publicaciones relevantes ── resultado completo por itemId ──> covered ──> N efectivo y cobertura
+reseñas observadas ── publicación + fecha + confianza + país declarado ──> publicaciones viables
+reseñas observadas ── conteos de publicación y catálogo con país declarado ──> proporción descriptiva
+```
+
+En D6, sobre las cinco publicaciones revisadas manualmente: covered=2, cobertura=2/5=40%, proporción descriptiva=1/26=3.85% y publicaciones viables=1. Sobre los diez resultados, la heurística automática considera ocho relevantes y la cobertura es 2/8=25%. El umbral de decisión automático configurado en `umbrales_v1_estable` sigue en 40 aunque `n_efectivo_minimo.valor` indique 5; resolver esa discrepancia antes de usarlo para una decisión operativa. La cobertura global de publicaciones no verifica por sí sola la cobertura de cada ventana temporal.
+
+Las reseñas de catálogo son señal informativa, no demanda Chile ni entrada al gate. Si no existe evidencia del alcance de `vendidos_texto`, presentarlo como desconocido; la ausencia de catalog_product_id no prueba alcance de publicación.
