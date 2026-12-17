@@ -142,22 +142,16 @@ class ActorValidator:
         p = self.config["presupuesto"]
         v = self.config["validacion_actores"]
         spend = self._spend()
-        phase_spend = self.repository.phase_spend("3b")
         estimate_remaining = float(quote["estimated_clp"]) * 1.5 * runs_remaining
-        per_actor_cap = float(v["cap_por_actor_clp"])
-        phase_cap = float(p["tope_fase_actual_clp"])
-        global_cap = float(p["tope_global_v1_clp"])
+        levels = p.get("niveles", {})
+        per_actor_cap = float(levels.get("por_actor_clp", v.get("cap_por_actor_clp", 1500)))
+        global_cap = float(levels.get("global_mensual_usd", 100)) * float(quote["fx"]["rate"])
         if actor_spend + estimate_remaining > per_actor_cap:
             raise BudgetStop("validacion_pendiente_presupuesto: excede cap de actor")
         if spend["global_clp"] + estimate_remaining > global_cap:
-            raise BudgetStop("validacion_pendiente_presupuesto: excede tope global v1")
-        if phase_spend + estimate_remaining > phase_cap:
-            raise BudgetStop("validacion_pendiente_presupuesto: excede tope de fase 3b")
-        if estimate_remaining > float(p["tope_barrida_clp"]):
+            raise BudgetStop("validacion_pendiente_presupuesto: excede tope global mensual")
+        if estimate_remaining > float(levels.get("por_barrida_clp", p["tope_barrida_clp"])):
             raise BudgetStop("validacion_pendiente_presupuesto: excede tope por barrida")
-        # Al 80% se detiene la fase incluso antes de empezar una prueba nueva.
-        if phase_spend >= phase_cap * float(p["pausar_al_porcentaje_fase"]) / 100:
-            raise BudgetStop("pausa obligatoria: gasto real alcanzó 80% del tope de fase")
 
     def validate(self, actor_key: str, query: str, *, attempt_start: int = 1,
                  max_items: int = 5, runs: int = 2, target_urls: list[str] | None = None,
@@ -188,38 +182,54 @@ class ActorValidator:
             fx = quote["fx"]["rate"]
             caps = self.config["validacion_actores"]
             spend = self._spend()["global_clp"]
-            remaining_actor = float(caps["cap_por_actor_clp"]) - actor_spend
-            remaining_phase = float(self.config["presupuesto"]["tope_fase_actual_clp"]) - spend
-            remaining_global = float(self.config["presupuesto"]["tope_global_v1_clp"]) - spend
-            run_ceiling_clp = min(remaining_actor, remaining_phase, remaining_global,
-                                  float(self.config["presupuesto"]["tope_barrida_clp"])) / max(attempt_start + runs - number, 1)
+            remaining_actor = float(self.config["presupuesto"].get("niveles", {}).get("por_actor_clp", 1500)) - actor_spend
+            global_cap = float(self.config["presupuesto"].get("niveles", {}).get("global_mensual_usd", 100)) * fx
+            remaining_global = global_cap - spend
+            run_ceiling_clp = min(remaining_actor, remaining_global,
+                                  float(self.config["presupuesto"].get("niveles", {}).get("por_barrida_clp", 3000))) / max(attempt_start + runs - number, 1)
             max_charge_usd = max(run_ceiling_clp / fx, 0.001)
             estimate_clp = float(quote["estimated_clp"])
+            budget_reservation = self.repository.reserve_budget(
+                actor_id=actor["actor_id"], concept_id=None,
+                estimate_usd=float(quote["estimated_event_usd"]) * 1.5, fx=fx,
+                global_cap_usd=float(self.config["presupuesto"].get("niveles", {}).get("global_mensual_usd", 100)),
+                actor_cap_clp=float(self.config["presupuesto"].get("niveles", {}).get("por_actor_clp", 1500)),
+                sweep_cap_clp=float(self.config["presupuesto"].get("niveles", {}).get("por_barrida_clp", 3000)),
+            )
+            if not budget_reservation.get("created"):
+                raise BudgetStop(f"validacion_pendiente_presupuesto: {budget_reservation.get('razon')}")
             validation_id = self.repository.record_validation_pending(
                 actor_id=actor["actor_id"], attempt=number, quote=quote,
                 estimated_clp=estimate_clp, fase="3b")
             try:
+                self.repository.mark_reservation_launched(budget_reservation["reserva_id"])
                 result = self.adapter.run(actor["actor_id"], data, max_items=run_item_limit,
                                           max_total_charge_usd=max_charge_usd)
             except Exception as exc:
+                self.repository.mark_reservation_unresolved(budget_reservation["reserva_id"])
                 self.repository.finish_validation(validation_id, state="fallida", actual_clp=None,
                                                    run_id=None, contract={"fase": "3b", "run_error": type(exc).__name__},
                                                    reason=f"run no conciliado automáticamente: {type(exc).__name__}")
                 raise
             if result.get("actual_cost_usd") is None:
+                self.repository.mark_reservation_unresolved(budget_reservation["reserva_id"], run_id=result.get("run_id"))
                 self.repository.finish_validation(validation_id, state="fallida", actual_clp=None,
                                                    run_id=result.get("run_id"),
                                                    contract={"fase": "3b", "costo_real_no_disponible": True},
                                                    reason="Apify no devolvió costo real; pausar antes de cualquier otro actor")
                 raise RuntimeError("Costo real del run no disponible; no se inicia otro run")
             actual_clp = round(float(result["actual_cost_usd"]) * fx, 2)
+            self.repository.reconcile_reservation(budget_reservation["reserva_id"],
+                                                  actual_usd=float(result["actual_cost_usd"]),
+                                                  fx=fx, run_id=result.get("run_id"))
             actor_spend += actual_clp
             if estimate_clp > 0 and actual_clp > estimate_clp * 1.5:
                 self.repository.finish_validation(validation_id, state="fallida", actual_clp=actual_clp,
                                                    run_id=result.get("run_id"),
                                                    contract={"fase": "3b", "estimado_clp": estimate_clp,
                                                              "real_clp": actual_clp, "tope_50pct_excedido": True},
-                                                   reason="costo real excedió el estimado en más del 50%")
+                                                   reason="costo real excedió el estimado en más del 50%",
+                                                   actual_usd=float(result["actual_cost_usd"]), fx=fx)
                 raise BudgetStop("Costo real excedió el estimado en más de 50%; fase pausada")
             rows = result.get("items") or []
             collected.extend(rows)
@@ -242,7 +252,8 @@ class ActorValidator:
                 contract={"fase": "3b", "resultado": contract, "estimado_clp": estimate_clp,
                           "real_clp": actual_clp, "actor_version": result.get("actor_version"),
                           "override_usuario_aprobado": False},
-                reason=None if result["status"] in {"succeeded", "success"} else "actor_status_no_succeeded")
+                reason=None if result["status"] in {"succeeded", "success"} else "actor_status_no_succeeded",
+                actual_usd=float(result["actual_cost_usd"]), fx=fx)
             if result["status"] not in {"succeeded", "success"} or len(rows) < 5:
                 break
 

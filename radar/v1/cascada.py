@@ -129,6 +129,7 @@ def run_platform_search(
         try:
             # La clave única queda reservada antes de invocar el proveedor.
             idem = idempotency_key(actor["actor_id"], parametros_hash, window)
+            reservation = {}
             if reserve_run:
                 reservation = reserve_run(actor, parametros_hash, idem)
                 if not reservation.get("created"):
@@ -139,7 +140,7 @@ def run_platform_search(
                     return None, "idempotency_duplicate"
             result = execute_v1_actor(
                 actor["clave"], runner, query, registry=registry,
-                run_metadata={"parametros_hash": parametros_hash, "window": window, "idempotency_key": idem},
+                run_metadata={"parametros_hash": parametros_hash, "window": window, "idempotency_key": idem, **reservation},
             )
         except ActorNotValidated as exc:
             attempts.append(ActorAttempt(actor["clave"], actor["actor_id"], "bloqueado", error=str(exc), parametros_hash=parametros_hash))
@@ -199,6 +200,10 @@ def run_enrichment(
     window: str,
     reserve_run: Callable[[dict, str, str], dict] | None = None,
     platform: str | None = None,
+    pending_target: Callable[[str, str], None] | None = None,
+    batch_size: int = 6,
+    quote_before_batch: Callable[[dict, list[str]], dict] | None = None,
+    reserve_batch: Callable[[dict, str, str, list[str], dict | None], dict] | None = None,
 ) -> CascadeResult:
     """Enriquece IDs existentes; no lanza búsquedas independientes.
 
@@ -210,35 +215,69 @@ def run_enrichment(
     actors = enrichment_actors(registry, role)
     if platform:
         actors = [actor for actor in actors if actor.get("plataforma") == platform]
+    if batch_size < 1 or batch_size > 6:
+        raise ValueError("batch_size de enriquecimiento debe estar entre 1 y 6")
     attempts: list[ActorAttempt] = []
     items: list[dict] = []
+    completed_targets: list[str] = []
+    pending_targets: list[str] = []
     for actor in actors:
         try:
             from .orquestador import require_validated_actor
             require_validated_actor(actor["clave"], registry)
         except ActorNotValidated as exc:
             attempts.append(ActorAttempt(actor["clave"], actor["actor_id"], "bloqueado", error=str(exc), parametros_hash=parametros_hash))
+            if pending_target:
+                for target in target_ids:
+                    pending_target(str(target), "actor_no_validado")
+            pending_targets.extend(target_ids)
             continue
-        key = idempotency_key(actor["actor_id"], parametros_hash, window)
-        if reserve_run:
-            reservation = reserve_run(actor, parametros_hash, key)
-            if not reservation.get("created"):
-                attempts.append(ActorAttempt(actor["clave"], actor["actor_id"], "idempotency_duplicate", error="Clave de enriquecimiento ya reservada", parametros_hash=parametros_hash))
+        for offset in range(0, len(target_ids), batch_size if role == "resenas" else len(target_ids)):
+            batch = list(target_ids[offset:offset + (batch_size if role == "resenas" else len(target_ids))])
+            batch_hash = __import__("hashlib").sha256((parametros_hash + "|" + "|".join(batch)).encode()).hexdigest()
+            key = idempotency_key(actor["actor_id"], batch_hash, window)
+            reservation = {}
+            batch_quote = quote_before_batch(actor, batch) if quote_before_batch else None
+            if reserve_batch:
+                reservation = reserve_batch(actor, batch_hash, key, batch, batch_quote)
+                if not reservation.get("created"):
+                    reason = reservation.get("razon") or "presupuesto_insuficiente"
+                    pending_targets.extend(batch)
+                    if pending_target:
+                        for target in batch:
+                            pending_target(target, reason)
+                    attempts.append(ActorAttempt(actor["clave"], actor["actor_id"], "detenida_presupuesto", error=reason, parametros_hash=batch_hash))
+                    continue
+            elif reserve_run:
+                reservation = reserve_run(actor, batch_hash, key)
+                if not reservation.get("created"):
+                    reason = reservation.get("razon") or "presupuesto_insuficiente"
+                    pending_targets.extend(batch)
+                    if pending_target:
+                        for target in batch:
+                            pending_target(target, reason)
+                    attempts.append(ActorAttempt(actor["clave"], actor["actor_id"], "detenida_presupuesto", error=reason, parametros_hash=batch_hash))
+                    continue
+            try:
+                result = execute_v1_actor(
+                    actor["clave"], runner, batch, registry=registry,
+                    run_metadata={"parametros_hash": batch_hash, "window": window,
+                                  "idempotency_key": key, "rol": role, **reservation},
+                )
+            except Exception as exc:
+                attempts.append(ActorAttempt(actor["clave"], actor["actor_id"], "fallo", error=f"{type(exc).__name__}: {exc}", parametros_hash=batch_hash))
                 continue
-        try:
-            result = execute_v1_actor(
-                actor["clave"], runner, list(target_ids), registry=registry,
-                run_metadata={"parametros_hash": parametros_hash, "window": window, "idempotency_key": key, "rol": role},
-            )
-        except Exception as exc:
-            attempts.append(ActorAttempt(actor["clave"], actor["actor_id"], "fallo", error=f"{type(exc).__name__}: {exc}", parametros_hash=parametros_hash))
-            continue
-        if not isinstance(result, dict):
-            result = {"status": "failed", "items": []}
-        reason = fallback_reason(result)
-        state = str(result.get("status", "ok")).casefold()
-        attempts.append(ActorAttempt(actor["clave"], actor["actor_id"], state, reason, result, parametros_hash=parametros_hash))
-        if not reason:
-            items.extend(result.get("items") or [])
-    status = "ok" if attempts and all(item.status in {"ok", "success", "succeeded"} for item in attempts) else ("parcial" if items else ("bloqueado" if attempts and all(item.status in {"bloqueado", "idempotency_duplicate"} for item in attempts) else "fallo"))
-    return CascadeResult(platform or role, status, attempts, items)
+            if not isinstance(result, dict):
+                result = {"status": "failed", "items": []}
+            reason = fallback_reason(result)
+            state = str(result.get("status", "ok")).casefold()
+            attempts.append(ActorAttempt(actor["clave"], actor["actor_id"], state, reason, result, parametros_hash=batch_hash))
+            if not reason:
+                items.extend(result.get("items") or [])
+                completed_targets.extend(batch)
+    status = "ok" if attempts and not pending_targets and all(item.status in {"ok", "success", "succeeded"} for item in attempts) else ("parcial" if completed_targets else ("bloqueado" if attempts and all(item.status in {"bloqueado", "idempotency_duplicate"} for item in attempts) else "fallo"))
+    result = CascadeResult(platform or role, status, attempts, items)
+    result.completed_targets = completed_targets
+    result.pending_targets = pending_targets
+    result.enriquecimiento_parcial = {"completadas": len(completed_targets), "total": len(target_ids), "pendientes": len(pending_targets)}
+    return result
