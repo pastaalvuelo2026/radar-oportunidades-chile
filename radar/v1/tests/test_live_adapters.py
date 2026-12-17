@@ -46,6 +46,15 @@ class ContractTests(unittest.TestCase):
         self.assertTrue(result["contract_pasa"])
         self.assertEqual(result["contract_passing_items"], 4)
 
+    def test_jchame_contract_accepts_its_snake_case_local_listing_schema(self):
+        rows = [{"item_id": f"MLC{i}", "title": "Comedero", "price_clp": 5000,
+                 "currency_id": "CLP", "site_id": "MLC",
+                 "permalink_canonical": f"https://www.mercadolibre.cl/p/MLC{i}"}
+                for i in range(5)]
+        result = evaluate_contract(rows, platform="mercadolibre_cl")
+        self.assertTrue(result["contract_pasa"])
+        self.assertEqual(result["contract_passing_items"], 5)
+
     def test_falabella_chile_contract_uses_chile_path_without_cl_tld(self):
         rows = [{"sku_id": f"F{i}", "name": "Producto", "price_clp": 990,
                  "url": f"https://www.falabella.com/falabella-cl/product/F{i}"} for i in range(5)]

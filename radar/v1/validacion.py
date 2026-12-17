@@ -74,12 +74,14 @@ def evaluate_contract(items: list[dict], *, platform: str) -> dict[str, Any]:
         for key, value in row.items():
             if value not in (None, "", [], {}):
                 field_coverage[key] = field_coverage.get(key, 0) + 1
-        item_id = row.get("itemId") or row.get("id") or row.get("sku_id") or row.get("sku")
+        item_id = (row.get("itemId") or row.get("item_id") or row.get("id")
+                   or row.get("sku_id") or row.get("sku"))
         title = row.get("title") or row.get("name")
         price = row.get("price") or row.get("price_clp") or row.get("internet_price_clp")
         currency = str(row.get("currency") or row.get("currency_id") or ("CLP" if row.get("price_clp") is not None else "")).upper()
         country = str(row.get("country") or row.get("countryCode") or row.get("siteId") or row.get("site_id") or "").upper()
-        url = str(row.get("url") or row.get("productUrl") or "")
+        url = str(row.get("url") or row.get("productUrl") or row.get("permalink_canonical")
+                  or row.get("permalink_original") or "")
         country_ok = country in {"CL", "MLC"} or (platform == "falabella_cl" and _url_is_local(url, platform))
         if item_id and title and price is not None and currency == "CLP" and country_ok and _url_is_local(url, platform):
             passing.append(index)
