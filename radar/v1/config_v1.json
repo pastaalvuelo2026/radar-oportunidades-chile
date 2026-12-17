@@ -143,13 +143,14 @@
     "overrides_temporales": []
   },
   "presupuesto": {
-    "tipo_cambio_clp_usd": 900,
+    "tipo_cambio_clp_usd": 1019.247612,
     "niveles": {
       "global_mensual_usd": 100,
       "por_concepto_mensual_clp": 3000,
       "por_barrida_clp": 3000,
       "por_actor_clp": 1500,
-      "override_actor_max_clp": 500
+      "override_actor_max_clp": 500,
+      "global_mensual_clp_equivalente": 101924.76
     },
     "renovacion": {
       "dia_renovacion": 1,
