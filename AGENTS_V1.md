@@ -44,13 +44,9 @@ Separa publicación, catálogo, vendedor, producto, categoría y nicho. Un `item
 
 ## 6. Ventas, reseñas y demanda local
 
-La demanda directa es un gate de `CUMPLE`; Trends, TikTok, Meta y rankings son demanda indirecta y nunca levantan por sí solos ese gate.
+En el modelo de veredictos Fase 3c, la demanda que habilita un `CUMPLE` se evalúa con reseñas individuales fechadas de publicación, con confianza de vínculo >=0.7 y dentro de los últimos 90 días. Los umbrales por muestra se especifican en §12. Trends, TikTok, Meta y rankings son señales indirectas y nunca levantan por sí solos ese gate. Texto de ventas observado a nivel publicación se conserva como evidencia contextual separada; no se convierte en unidades ni reemplaza el requisito de reseñas del modelo Fase 3c.
 
-Un concepto tiene demanda directa si se observa al menos una de estas señales, con al menos 10 publicaciones del concepto con esa señal:
-
-- `vendidos_texto` cuyo alcance sea una publicación y la atribución al concepto sea explícita; conserva el texto original, no lo conviertas en unidades exactas ni en ventas de un período.
-- Reseñas individuales con fecha de publicación, dentro de los últimos 90 días. Un contador total agregado sin fechas no satisface este criterio.
-- Un contador de catálogo solo podría habilitar demanda directa si se confirma explícitamente que su alcance geográfico es Chile-only y su atribución al concepto es válida. En v1, la geografía del contador de catálogo de Mercado Libre está `desconocida`, por lo que es solo informativo y no es gate.
+Los contadores agregados de reseñas sin fechas no satisfacen el gate. Reseñas de catálogo nunca satisfacen el gate ni se suman con reseñas de publicación, incluso si el catálogo tiene vínculo semántico al concepto. Un contador de ventas de catálogo tampoco habilita el gate en v1, aun cuando aparezca en MLC: geografía y atribución siguen siendo desconocidas.
 
 Separa `alcance=catalogo` de `alcance=publicacion`; no atribuyas ventas/reseñas del catálogo a cada vendedor. Para contadores de Mercado Libre conserva `site_context=MLC` separado de `geografia_ventas`. Una página chilena no demuestra que el contador sea Chile-only. Contadores agregados o de geografía desconocida nunca se describen como ventas de un vendedor.
 
@@ -62,20 +58,9 @@ Score: siete dimensiones con los pesos versionados en `config_v1.json`: demanda 
 
 `NO_CUMPLE` requiere campos críticos completos y evidencia suficiente en contra. Falta de datos no equivale a `NO_CUMPLE`. Los umbrales son provisionales v1 y se muestran así.
 
-### Ruta emergente
+### Ruta emergente y estable
 
-Requiere demanda directa, dos snapshots comparables y delta de al menos +15% en una ventana de 14–30 días. Google Trends es la fuente primaria. Fallback: conteos de reseñas individuales fechadas en ML o Falabella, en períodos comparables. `vendidos_texto` es informativo, nunca calcula delta. Una reseña sin fecha o un contador agregado no habilita fallback. Sin delta comparable: `INDETERMINADO`, razón `sin_delta_comparable`.
-
-Para habilitar ruta emergente se necesita además una señal social/ads con confianza de vínculo ≥0,7. Tendencias y anuncios de categoría/nicho no se presentan como ventas de producto.
-
-### Ruta estable con brecha
-
-Condición A: demanda directa en al menos 10 publicaciones del concepto. Condición B: al menos una señal de brecha:
-
-- B1, monopolio trivial: `vendedores_activos_con_stock == 1` en la muestra del concepto.
-- B2, `vendedores_activos <= P25`, solo con al menos 10 conceptos comparables, misma fuente y método de muestreo, con `parametros_hash` de método idéntico.
-
-Con A y B1 o B2: `CUMPLE`, `calibracion=provisional_v1`. Sin A: `INDETERMINADO`, razón `sin_demanda_directa`. Sin B1 ni B2: `INDETERMINADO`, razón `sin_senal_brecha_medible`. El percentil no se calcula para consulta aislada ni grupo insuficiente. `stock_ratio`, dispersión de precio y reseñas negativas no son gates v1. Se espera que muchas investigaciones permanezcan indeterminadas; no fuerces un resultado.
+En la versión provisional Fase 3c, ambas rutas se limitan a la muestra: la ruta estable exige N efectivo >=40, cobertura verificada >=0.3, >=15 reseñas recientes de publicación y <=5 vendedores con stock y reseñas. La ruta emergente exige N efectivo >=40, cobertura >=0.3, >=10 reseñas recientes de publicación y un índice de recencia >=1.5 o actividad emergente dentro de la muestra. Consultar §12 para límites, casos NO_CUMPLE y razones de indeterminación. No se exige segunda captura para este índice descriptivo, pero nunca se rotula como crecimiento del mercado. P25 queda pendiente de calibración v2; dispersión de precio, stock ratio y reseñas negativas no son gates v1.
 
 ## 8. Tendencia, comparación e idempotencia
 
@@ -98,3 +83,17 @@ Sheets v1 usa pestañas con prefijo `v1 ·` o una hoja separada. No modifica pes
 Fuera de v1: matching automático exacto entre plataformas, normalización completa de variantes, gate de dispersión de precio, stock ratio, análisis de reseñas negativas, estimación de ventas por factor de reseñas, recurrencia automática, migración de datos del piloto y cálculo de rentabilidad.
 
 Cuando un campo no está disponible o su alcance no se puede confirmar, informa la limitación; no inventes valores ni presentes señales indirectas como ventas.
+
+## 12. Modelo provisional de muestra y veredictos (Fase 3c)
+
+Los tamaños configurados son objetivos de solicitud, no garantías de representatividad. `sample_sizes` define 20/40/50 resultados solicitados por etapa y sus mínimos efectivos. Reporta por plataforma `N solicitados`, `N obtenidos`, `N únicos`, `N relevantes` y `N con reseñas recientes`. El N efectivo para evaluar reseñas es el número de publicaciones relevantes con resultado de extracción de reseñas verificable, incluidas las que el actor confirmó que no tenían reseñas; la cantidad de publicaciones que sí tienen reseñas recientes es una señal, nunca el denominador. Si el actor no informa resultado por publicación, no supongas cobertura completa. Menos de 40 resultados efectivos en validación produce `INDETERMINADO · muestra_insuficiente_efectiva`.
+
+Solo reseñas individuales fechadas, a nivel `publicacion`, `confianza_vinculo >= 0.7` y dentro de 90 días, cuentan como demanda directa de reseñas. Reseñas de catálogo se muestran aparte; nunca se asignan a un vendedor, se suman con las de publicación ni entran al gate o al índice de recencia. El sitio observado `MLC` no demuestra por sí solo la ubicación de quien reseñó; describe la reseña obtenida en el sitio Chile, no ubicación geográfica confirmada del autor.
+
+`indice_recencia_muestra` compara el ritmo de reseñas de publicación de una muestra entre los últimos 30 días y los 60 días anteriores: `(reseñas_actuales/30)/(reseñas_previas/60)`. Es una descripción de la muestra, no una afirmación de crecimiento del mercado. Solo se calcula si el proveedor ofrece cobertura verificable >=0.3 en ambas ventanas. Reseñas de catálogo no entran. Si la ventana previa tiene cero y la actual tiene reseñas, informa `actividad_emergente_en_muestra`; si ambas tienen cero, informa `sin_actividad_observable`; si falta cobertura verificable, `no_calculable`.
+
+Los veredictos de esta etapa son **solo sobre la muestra observada** y siempre incluyen N efectivo, relevancia y cobertura. Nunca los redactes como afirmaciones sobre todo el mercado. Faltan datos, N insuficiente o cobertura insuficiente → `INDETERMINADO`. Los NO_CUMPLE provisionales solo se permiten con al menos 40 publicaciones relevantes cuyo resultado de reseñas esté verificado: menos de 3 reseñas de publicación recientes (`demanda_debil_en_muestra`), más de 20 vendedores distintos con stock y reseñas (`muestra_concentrada`), o índice de recencia <0.5 con cobertura verificada en ambas ventanas (`actividad_declinante_en_muestra`). Esto no demuestra ausencia de demanda fuera de la muestra.
+
+`CUMPLE` provisional en ruta estable requiere N efectivo >=40, cobertura >=0.3, al menos 15 reseñas recientes de publicación y como máximo 5 vendedores distintos con stock y reseñas en la muestra. Ruta emergente requiere N efectivo >=40, cobertura >=0.3 y al menos 10 reseñas recientes de publicación, junto con índice >=1.5 o `actividad_emergente_en_muestra`. Estas reglas no calculan ventas, rentabilidad ni representatividad poblacional. Umbrales y etiquetas llevan `calibracion=provisional_v1`. No hay gate por dispersión de precio ni por P25 en v1.
+
+Mercado Libre y Falabella se reportan por separado. No se fusionan sus veredictos ni se usa “corroboración” como si sus indicadores fueran equivalentes; se puede describir evidencia de cada fuente en la ficha. El conteo de reseñas de catálogo dividido por reseñas de publicación **no** se interpreta como cobertura. La cobertura de reseñas es publicaciones relevantes con resultado de reseñas verificado / publicaciones relevantes.

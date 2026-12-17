@@ -160,13 +160,14 @@ class CostAndEvidenceTests(unittest.TestCase):
         self.assertTrue(check_stage_budget([small], stage="validacion", config=cfg)["dentro_del_tope"])
         self.assertFalse(check_stage_budget([large], stage="validacion", config=cfg)["dentro_del_tope"])
 
-    def test_direct_and_indirect_lanes_and_aggregate_reviews(self):
+    def test_publication_sales_counter_is_contextual_and_reviews_are_required_for_gate(self):
         base = {"fuente": "mercadolibre_cl", "metrica": "vendidos_texto", "alcance": "publicacion", "concepto_atribuible": True}
-        self.assertTrue(classify_observation(base)["elegible_gate"])
+        self.assertFalse(classify_observation(base)["elegible_gate"])
+        self.assertEqual(classify_observation(base)["razon"], "contador_ventas_contextual_no_gate_v1")
         self.assertEqual(classify_observation({**base, "fuente": "tiktok_organico"})["carril"], "demanda_indirecta")
         aggregate = {"fuente": "mercadolibre_cl", "metrica": "reviews_count", "alcance": "publicacion", "concepto_atribuible": True}
         self.assertFalse(classify_observation(aggregate)["elegible_gate"])
-        self.assertEqual(summarize_direct_demand([{**base, "entidad_clave_compuesta": f"item:{i}"} for i in range(10)], minimum_listings=10)["estado"], "presente")
+        self.assertEqual(summarize_direct_demand([{**base, "entidad_clave_compuesta": f"item:{i}"} for i in range(10)], minimum_listings=10)["estado"], "insuficiente")
 
     def test_two_snapshot_delta_and_rejections(self):
         snapshots = [
