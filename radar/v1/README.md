@@ -54,6 +54,8 @@ Una cotización para el orquestador debe incluir `vigente: true`,
 Se bloquea la planificación si falta cotización para el actor principal o el
 respaldo potencial, o si excede el tope de etapa/barrida. La conexión que
 consulta precios vigentes y el adaptador real de Apify quedan para Fase 3b.
+Para habilitar el driver de PostgreSQL al desplegar v1, instalar
+`radar/v1/requirements.txt`; las dependencias generales del piloto no cambian.
 
 Ejecutar pruebas sin servicios externos:
 
