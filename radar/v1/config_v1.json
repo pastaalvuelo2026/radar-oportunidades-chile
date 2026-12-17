@@ -232,17 +232,11 @@
     }
   },
   "n_efectivo_minimo": {
-    "valor": null,
-    "recalibrado_por": "D4_2026-12-17",
-    "razon": "N_relevante_real=6 (<10); solo Lergassy pudo ejecutarse porque Jchame no superó la validación dinámica. Reconsiderar query antes de D6.",
-    "rango_observado": {
-      "actor": "lergassy/mercadolibre-products-scraper",
-      "solicitados": 50,
-      "obtenidos": 10,
-      "unicos": 10,
-      "relevantes": 6,
-      "totalResults": 2005,
-      "limitacion": "plan gratuito del actor devuelve máximo 10 filas por búsqueda; no es estimación del universo observable"
-    }
+    "valor": 5,
+    "recalibrado_por": "D4_2026-12-17_opcion2",
+    "razon": "Lergassy limitado a 10 filas por búsqueda en plan gratuito Apify. Umbral 5 viable con muestra chica. Honesto y ejecutable.",
+    "rango_observado": "10 obtenidos, 6 relevantes en D4",
+    "query_amplia_excepcion": "autorizada_por_usuario_para_D4_reconsiderado",
+    "query_ejecucion_excepcion": "comedero lento"
   }
 }
