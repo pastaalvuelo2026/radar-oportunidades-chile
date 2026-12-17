@@ -198,8 +198,8 @@
       "tipo": "numeric_o_null",
       "nombre_simple": "Índice de recencia de reseñas en la muestra",
       "alcance": "muestra_y_periodo",
-      "definicion": "Ritmo diario de reseñas individuales de publicación en 30 días / ritmo diario en los 60 días previos; requiere cobertura verificable >=0.3 en ambas ventanas.",
-      "no_demuestra": "No mide crecimiento del mercado. Reseñas de catálogo no entran."
+      "definicion": "Ritmo de reseñas individuales de publicación de 30 días / ritmo en 60 días previos; se requiere fracción >=0.3 de publicaciones relevantes con reseña observada en cada ventana.",
+      "no_demuestra": "La fracción de publicaciones con reseña observada no verifica extracción exhaustiva ni asegura comparabilidad temporal. Catálogo no entra."
     },
     {
       "campo": "ventanas_indice_recencia",
@@ -361,7 +361,15 @@
       "nombre_simple": "Coincidencia de palabras del título",
       "alcance": "publicacion_y_concepto",
       "definicion": "_confidence normaliza tokens y aplica reemplazos como slow feeder, antivoracidad, anti ansiedad y cuenco. No es verificación semántica.",
-      "no_demuestra": "Puede perder bowl antiglotón y antiansiedad junto y admitir artículos mixtos; plato lento perro obtiene 0.67 para este concepto."
+      "no_demuestra": "Puede perder bowl antiglotón y antiansiedad junto y admitir artículos mixtos; plato lento perro obtiene 0.67 para este concepto. El número automático no equivale a revisión manual; mostrar ambos solo si existe revisión manual y no inferir su valor."
+    },
+    {
+      "campo": "muestra_efectiva_minima_legacy",
+      "tipo": "integer_o_null",
+      "nombre_simple": "Umbral antiguo de muestra",
+      "alcance": "configuracion",
+      "definicion": "umbrales_v1_estable.muestra_efectiva_minima es legacy: se usa solo como fallback con advertencia si n_efectivo_minimo.valor es null.",
+      "no_demuestra": "No es el umbral vigente cuando n_efectivo_minimo.valor está definido."
     }
   ]
 }

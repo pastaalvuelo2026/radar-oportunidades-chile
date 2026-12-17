@@ -133,3 +133,11 @@ Las reseñas de catálogo son señal informativa, no demanda Chile ni entrada al
 `captura._confidence` normaliza tokens y reconoce reemplazos como `slow feeder` → `comedero lento`, `antivoracidad` y `anti ansiedad` → `lento`, y `cuenco`/`cuencos` → `comedero`. No es un filtro semántico estricto ni comprueba exclusividad para perros: puede admitir artículos para perros y gatos y productos genéricos. La revisión estricta de las cinco publicaciones de D4 fue manual.
 
 `bowl antiglotón` no tiene reemplazo reconocido (0.40 para el concepto D6); `plato lento perro` obtiene 0.67 y pasa el corte >=0.67 aunque no se normalice `plato`; `comedero antiansiedad` escrito junto no se reemplaza (0.40; con `para perro`, 0.66). Es sensible a las palabras presentes y conservadora con sinónimos no reconocidos. No aplicar estos valores a otros conceptos sin reevaluarlos.
+
+## Fase 3e-2 — umbral y presentación
+
+`n_efectivo_minimo.valor` es el umbral del veredicto. `umbrales_v1_estable.muestra_efectiva_minima` es legacy y se usa solo con advertencia si el valor principal es null; si faltan ambos, error. Para Fase 4 mostrar por separado el número de publicaciones relevantes según la heurística y, si existe, el número confirmado por revisión manual; nunca inventar un número manual. Advertir que la heurística de coincidencia de palabras puede admitir productos mixtos y requiere revisión manual en casos ambiguos.
+
+Para recencia se informa por separado la fracción de publicaciones relevantes con al menos una reseña de publicación observada y confianza >=0.7 en cada ventana: 0–29 y 30–89 días. Si alguna fracción es menor a 0.3 o no se conoce, el índice es null con razón `no_calculable_cobertura_insuficiente`. Esta fracción es presencia observada, no prueba de extracción exhaustiva para la ventana; no justifica inferir crecimiento del mercado. Reseñas de catálogo quedan fuera.
+
+Recomputación D6 con cinco publicaciones revisadas manualmente: N efectivo=2, cobertura global=40%, fracción observada ventana actual=20%, previa=20%; índice=null y veredicto `INDETERMINADO · muestra_insuficiente · N_efectivo=2 < 5`. Las cifras reemplazan el resultado anterior que pasó la cobertura global a ambas ventanas.
