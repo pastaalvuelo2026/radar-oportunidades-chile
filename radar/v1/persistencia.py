@@ -41,9 +41,25 @@ class PostgresRepository:
 
     def record_apify_response(self, key: str, response: dict, obtained: int) -> None:
         with self._connection() as conn, conn.cursor() as cur:
-            cur.execute("UPDATE radar_v1.ejecuciones_v1 SET apify_response = %s::jsonb, resultados_obtenidos = %s WHERE idempotency_key = %s RETURNING ejecucion_id", (_json(response), obtained, key))
+            cur.execute(
+                "UPDATE radar_v1.ejecuciones_v1 SET apify_response = %s::jsonb, resultados_obtenidos = %s, "
+                "advertencia_plan = %s, limite_plan_detectado = %s WHERE idempotency_key = %s RETURNING ejecucion_id",
+                (_json(response), obtained, response.get("advertencia_plan"),
+                 response.get("limite_plan_detectado"), key),
+            )
             if cur.fetchone() is None:
                 raise PersistenceError("No existe reserva para registrar respuesta Apify")
+
+    def recent_actor_result_counts(self, actor_id: str, *, limit: int = 5) -> list[dict[str, int]]:
+        """Historial breve para distinguir límites repetidos de una corrida aislada."""
+        with self._connection() as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT resultados_solicitados, resultados_obtenidos FROM radar_v1.ejecuciones_v1 "
+                "WHERE actor_id=%s AND resultados_solicitados IS NOT NULL "
+                "AND resultados_obtenidos IS NOT NULL ORDER BY coalesce(finalizada_en,iniciada_en,creada_en) DESC LIMIT %s",
+                (actor_id, int(limit)),
+            )
+            return [{"requested": int(row[0]), "obtained": int(row[1])} for row in cur.fetchall()]
 
     @contextmanager
     def _connection(self) -> Iterator[Any]:

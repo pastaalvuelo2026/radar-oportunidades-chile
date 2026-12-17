@@ -215,8 +215,9 @@ class ActorValidator:
             except Exception as exc:
                 self.repository.mark_reservation_unresolved(budget_reservation["reserva_id"])
                 self.repository.finish_validation(validation_id, state="fallida", actual_clp=None,
-                                                   run_id=None, contract={"fase": "3b", "run_error": type(exc).__name__},
-                                                   reason=f"run no conciliado automáticamente: {type(exc).__name__}")
+                                                   run_id=None, contract={"fase": "3b", "run_error": type(exc).__name__,
+                                                                          "error": str(exc)},
+                                                   reason=f"run no conciliado automáticamente: {type(exc).__name__}: {exc}")
                 raise
             if result.get("actual_cost_usd") is None:
                 self.repository.mark_reservation_unresolved(budget_reservation["reserva_id"], run_id=result.get("run_id"))
@@ -255,7 +256,8 @@ class ActorValidator:
                                          "chargedEventCounts": result.get("charged_event_counts"),
                                          "eventUsage": result.get("event_usage"),
                                          "usageTotalUsd": result.get("actual_cost_usd"),
-                                         "resultados_obtenidos": len(rows)},
+                                         "resultados_obtenidos": len(rows),
+                                         "error": result.get("error_message")},
                       "charged_event_counts": result.get("charged_event_counts"), "contract": contract,
                       "actor_version": result.get("actor_version"),
                       "pricing_quote": {"consultado_en": quote["consultado_en"],
@@ -270,7 +272,8 @@ class ActorValidator:
                           "real_clp": actual_clp, "actor_version": result.get("actor_version"),
                           "apify_input": data, "apify_response": report["apify_response"],
                           "override_usuario_aprobado": False},
-                reason=None if result["status"] in {"succeeded", "success"} else "actor_status_no_succeeded",
+                reason=None if result["status"] in {"succeeded", "success"} else (
+                    f"actor_status_no_succeeded: {result.get('error_message') or result.get('apify_status') or result['status']}"),
                 actual_usd=float(result["actual_cost_usd"]), fx=fx)
             if result["status"] not in {"succeeded", "success"} or len(rows) < 5:
                 break

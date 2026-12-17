@@ -15,6 +15,7 @@ from radar.v1.costos import enrichment_batches, try_reserve_memory_ledger
 from radar.v1.presupuesto import generar_dashboard_presupuesto
 from radar.v1.orquestador import ResearchOrchestrator
 from radar.v1.persistencia import PostgresRepository
+from radar.v1.limites_plan import dashboard_plan_alerts, observe_plan_limit
 
 
 class AuditRepository:
@@ -118,6 +119,25 @@ class RunnerAuditTests(unittest.TestCase):
         runner(actor, [urls[0]], run_metadata={"idempotency_key": "reviews-one", "max_total_charge_usd": 0.1})
         self.assertEqual(adapter.run.call_args.args[1]["productUrls"], [urls[0]])
         self.assertEqual(adapter.run.call_args.args[1]["maxReviewsPerProduct"], 15)
+
+    def test_runner_captures_actor_plan_warning_and_persists_detection(self):
+        repo = AuditRepository()
+        adapter = Mock()
+        warning = "Apify Free plan returns half the data, at most 10 rows per search."
+        adapter.run.return_value = {"status": "succeeded", "apify_status": "SUCCEEDED", "run_id": "limited-run",
+            "items": [{"itemId": str(i)} for i in range(10)], "raw_items": [{"type": "notice", "notice": warning}],
+            "actual_cost_usd": 0.025, "charged_event_counts": {"product": 10}}
+        with tempfile.TemporaryDirectory() as tmp:
+            registry = Path(tmp) / "actores.json"
+            registry.write_text(json.dumps({"version": "v1", "actores": []}), encoding="utf-8")
+            runner = AuditedApifyRunner(adapter, repo, {}, plan_registry_path=registry)
+            runner({"actor_id": "lergassy/mercadolibre-products-scraper", "rol": "principal"}, "comedero lento",
+                   run_metadata={"idempotency_key": "limited", "max_total_charge_usd": 0.2,
+                                 "results_limit": 50})
+            response = repo.responses["limited"]["payload"]
+            self.assertEqual(response["advertencia_plan"], warning)
+            self.assertEqual(response["limite_plan_detectado"], 10)
+            self.assertEqual(json.loads(registry.read_text())["limite_plan_observado"]["lergassy/mercadolibre-products-scraper"]["limite_filas_por_busqueda"], 10)
 
 
 class BatchAndReservationTests(unittest.TestCase):
@@ -277,6 +297,78 @@ class DashboardTests(unittest.TestCase):
             self.assertEqual(dashboard["tasa_reutilizacion"]["porcentaje_filas_reutilizadas"], 60.0)
             self.assertEqual(dashboard["reservas_pendientes"]["total"], 2)
             self.assertEqual(json.loads(Path(dashboard["archivo"]).read_text())["backfill_fx_aproximado"], True)
+
+    def test_dashboard_includes_known_apify_plan_limit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            registry = Path(tmp) / "actores.json"
+            registry.write_text(json.dumps({"limite_plan_observado": {
+                "lergassy/mercadolibre-products-scraper": {
+                    "limite_filas_por_busqueda": 10,
+                    "detectado_en": "2026-12-17",
+                    "ultima_corrida": {"results_limit_solicitado": 50, "resultados_obtenidos": 10},
+                    "cambio_plan_detectado": False,
+                }
+            }}))
+            class Repo:
+                def budget_dashboard_data(self, **kwargs): return {}
+            dashboard = generar_dashboard_presupuesto(
+                Repo(), config={"presupuesto": {"niveles": {"global_mensual_usd": 100}}},
+                now=datetime(2026, 12, 17, tzinfo=timezone.utc), actores_path=registry)
+            alert = dashboard["alertas_plan_apify"][0]
+            self.assertEqual(alert["tipo"], "limite_plan_detectado")
+            self.assertEqual(alert["limite_filas"], 10)
+            self.assertEqual(alert["results_limit_solicitado_ultima_corrida"], 50)
+
+
+class PlanLimitDetectionTests(unittest.TestCase):
+    def _registry(self, path: Path):
+        path.write_text(json.dumps({"version": "v1", "actores": []}), encoding="utf-8")
+
+    def test_explicit_free_plan_warning_records_initial_limit_and_dashboard_alert(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "actores.json"
+            self._registry(path)
+            warning = "Apify Free plan returns half the data, at most 10 rows per search."
+            alert = observe_plan_limit(actor_id="lergassy/actor", requested=50, obtained=10,
+                response={"actorNotice": warning, "run_id": "run-1"}, registry_path=path,
+                detected_at=datetime(2026, 12, 17, tzinfo=timezone.utc))
+            self.assertEqual(alert["tipo"], "limite_plan_detectado")
+            self.assertEqual(alert["limite_filas"], 10)
+            self.assertEqual(dashboard_plan_alerts(path)[0]["limite_filas"], 10)
+
+    def test_higher_result_than_known_limit_alerts_plan_change_without_changing_n(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "actores.json"
+            path.write_text(json.dumps({"n_efectivo_minimo": {"valor": None},
+                "limite_plan_observado": {"lergassy/actor": {
+                    "limite_filas_por_busqueda": 10, "detectado_en": "2026-12-17",
+                    "evidencia_run_ids": ["run-old"], "cambio_plan_detectado": False}}}), encoding="utf-8")
+            alert = observe_plan_limit(actor_id="lergassy/actor", requested=50, obtained=50,
+                response={"run_id": "run-new"}, registry_path=path,
+                detected_at=datetime(2027, 1, 2, tzinfo=timezone.utc))
+            state = json.loads(path.read_text())
+            self.assertEqual(alert["tipo"], "cambio_plan_detectado")
+            self.assertEqual(alert["limite_anterior"], 10)
+            self.assertEqual(alert["limite_filas"], 50)
+            self.assertIsNone(state["n_efectivo_minimo"]["valor"])
+            self.assertEqual(dashboard_plan_alerts(path)[0]["tipo"], "cambio_plan_detectado")
+
+    def test_unexplained_one_off_short_result_is_not_classified_as_plan_limit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "actores.json"
+            self._registry(path)
+            alert = observe_plan_limit(actor_id="actor/a", requested=50, obtained=10,
+                response={"run_id": "run-1"}, registry_path=path, history=[])
+            self.assertIsNone(alert)
+
+    def test_repeated_short_results_without_warning_detect_limit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "actores.json"
+            self._registry(path)
+            alert = observe_plan_limit(actor_id="actor/a", requested=50, obtained=10,
+                response={"run_id": "run-2"}, registry_path=path,
+                history=[{"requested": 50, "obtained": 10}])
+            self.assertEqual(alert["limite_filas"], 10)
 
 
 if __name__ == "__main__":

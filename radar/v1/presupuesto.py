@@ -29,7 +29,8 @@ def _json_value(value: Any) -> Any:
 
 
 def generar_dashboard_presupuesto(repository, *, config: dict, now: datetime | None = None,
-                                  output_dir: str | Path | None = None) -> dict:
+                                  output_dir: str | Path | None = None,
+                                  actores_path: str | Path | None = None) -> dict:
     """Construye y opcionalmente escribe ``runs/<fecha>/presupuesto.json``.
 
     ``repository.budget_dashboard_data`` es el único acceso a datos; tests
@@ -79,6 +80,9 @@ def generar_dashboard_presupuesto(repository, *, config: dict, now: datetime | N
         alerts.append("ejecuciones_sin_costo_final_requieren_conciliacion")
     reuse_rows = data.get("reuse") or []
     reuse = reuse_rows[-1] if reuse_rows else {}
+    from .limites_plan import dashboard_plan_alerts
+    plan_path = actores_path or Path(__file__).with_name("actores.json")
+    plan_alerts = dashboard_plan_alerts(plan_path)
     next_month = month_end
     dashboard = {
         "mes": month_start.strftime("%Y-%m"),
@@ -91,6 +95,7 @@ def generar_dashboard_presupuesto(repository, *, config: dict, now: datetime | N
         "por_concepto": concept_rows,
         "por_actor": _json_value(data.get("actors") or []),
         "alertas_activas": alerts,
+        "alertas_plan_apify": plan_alerts,
         "proxima_renovacion": next_month.isoformat().replace("+00:00", "Z"),
         "overrides_usados_mes": _json_value(data.get("overrides") or []),
         "reservas_pendientes": {

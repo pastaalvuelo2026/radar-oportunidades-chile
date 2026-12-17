@@ -9,6 +9,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any
+from pathlib import Path
 
 
 class ApifyError(RuntimeError):
@@ -110,10 +111,12 @@ class AuditedApifyRunner:
     metadata separately. If the provider raises, the pre-run audit remains.
     """
 
-    def __init__(self, adapter: ApifyAdapter, repository, config: dict):
+    def __init__(self, adapter: ApifyAdapter, repository, config: dict,
+                 plan_registry_path: str | Path | None = None):
         self.adapter = adapter
         self.repository = repository
         self.config = config
+        self.plan_registry_path = plan_registry_path or Path(__file__).with_name("actores.json")
 
     def __call__(self, actor: dict, target: Any, *, run_metadata: dict | None = None) -> dict:
         from .validacion import actor_input
@@ -153,6 +156,21 @@ class AuditedApifyRunner:
             raise
         safe_response = {key: value for key, value in response.items() if key not in {"items", "raw_items"}}
         safe_response["status"] = response.get("apify_status") or response.get("status")
+        from .limites_plan import extract_plan_warning, observe_plan_limit
+        warning, explicit_limit = extract_plan_warning(response)
+        requested_limit = int(metadata.get("results_limit") or metadata.get("max_items") or requested)
+        history_loader = getattr(self.repository, "recent_actor_result_counts", None)
+        history = history_loader(actor_id, limit=5) if callable(history_loader) else []
+        plan_alert = observe_plan_limit(
+            actor_id=actor_id, requested=requested_limit,
+            obtained=len(response.get("items") or []), response=response,
+            registry_path=self.plan_registry_path, history=history,
+        )
+        if warning:
+            safe_response["advertencia_plan"] = warning
+        if plan_alert:
+            safe_response["limite_plan_detectado"] = plan_alert["limite_filas"]
+            safe_response["alerta_plan"] = plan_alert
         self.repository.record_apify_response(key, safe_response, len(response.get("items") or []))
         if reservation_id:
             actual = response.get("actual_cost_usd")
