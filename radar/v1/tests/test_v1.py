@@ -205,6 +205,10 @@ class MemoryRepository:
     def link_concept(self, *args, **kwargs): self.calls.append(("link", args, kwargs))
     def recent_snapshot(self, concept_id, **kwargs):
         return next((s for s in reversed(self.snapshots) if s["concepto_id"] == concept_id), None)
+    def reuse_snapshot(self, **kwargs):
+        self.calls.append(("reuse", kwargs))
+        return {"snapshot_id": "reused-new", "observaciones": 2, "decisiones_reutilizacion": 1,
+                "observacion_origen_id": "obs-origin", "reutilizado": True}
     def create_snapshot(self, investigation_id, concept_id, snapshot):
         sid = f"s{len(self.snapshots) + 1}"; self.snapshots.append({**snapshot, "snapshot_id": sid, "concepto_id": concept_id}); return sid
     def reserve_execution(self, **kwargs):
@@ -232,12 +236,18 @@ class OrchestratorTests(unittest.TestCase):
         repo.snapshots.append({"concepto_id": "c1", "snapshot_id": "old", "parametros_hash": method_hash(comparable), "fecha_captura": now})
         info = orchestrator.run("comedero lento para perros", now=now, platforms=["mercadolibre_cl"], method=method)
         self.assertEqual(info["estado"], "reutilizada")
+        self.assertEqual(info["ficha"]["veredicto"], "INDETERMINADO")
+        self.assertEqual(info["snapshot"]["decisiones_reutilizacion"], 1)
+        self.assertIn("reuse", [row[0] for row in repo.calls])
         quote = {"example/search": self._quote("example/search", now)}
         def runner(actor, query, run_metadata):
             return {"status": "succeeded", "run_id": "mock-run-001", "items": [{"itemId": "MLC1", "title": "Comedero"}]}
         tracking = orchestrator.run("comedero lento para perros", kind="tracking", now=now,
                                     platforms=["mercadolibre_cl"], method=method, price_quotes=quote, runner=runner)
         self.assertEqual(tracking["estado"], "ok")
+        self.assertEqual(tracking["ficha"]["veredicto"], "INDETERMINADO")
+        self.assertIn("N_efectivo", tracking["ficha"])
+        self.assertIn("datos_pendientes", tracking["ficha"])
         self.assertEqual(len(repo.snapshots), 2)
         self.assertIn("persist", [row[0] for row in repo.calls])
 
