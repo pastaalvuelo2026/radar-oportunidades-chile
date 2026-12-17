@@ -56,6 +56,15 @@ Separa `alcance=catalogo` de `alcance=publicacion`; no atribuyas ventas/reseñas
 
 No calibres ni muestres estimaciones de unidades a partir de reseñas en v1. `calibracion_ventas=sin_calibrar_v1`; la ficha muestra reseñas fechadas y el texto crudo de ventas con sus alcances, sin factor de conversión. El módulo del piloto `ventas_mes.py` y sus tasas no se reutilizan.
 
+### Manejo de reseñas: publicación vs catálogo
+
+1. **Identidad de la reseña:** determina si pertenece a una publicación (`review_item_id`/`itemId`) o a un catálogo (`catalog_product_id`/`review_catalog_id` o URL `/p/`). Si no hay ID ni URL suficiente, conserva la fila cruda como identidad desconocida con `confianza_vinculo=0`; no inventes vendedor ni catálogo.
+2. **Atribución al concepto:** es una decisión separada de identidad. La reseña solo se vincula al concepto para demanda directa si `confianza_vinculo >= 0.7`.
+3. **Gate directo:** cuentan únicamente reseñas individuales con fecha ≤90 días, `alcance=publicacion` y `confianza_vinculo >= 0.7`. Reseñas de catálogo nunca habilitan `CUMPLE`, aunque el catálogo esté bien vinculado.
+4. **Catálogo:** es señal complementaria; se presenta aparte, nunca se asigna a vendedor ni se suma al conteo de publicaciones del concepto. Confianza menor que 0.7 queda en “no vinculadas”.
+5. **Delta:** `reviews_count_ml_fechadas` incluye solo reseñas individuales de ML con alcance de publicación, fecha en ventana comparable y confianza de vínculo ≥0.7; deduplica por `review_id`. Catálogo no entra al delta.
+6. **Ficha:** separa “Reseñas de publicación (concepto): N publicaciones, M reseñas (90d)”, “Reseñas de catálogo (concepto): K reseñas (no atribuibles a vendedor)” y “Reseñas no vinculadas: L”. Una reseña de catálogo nunca propaga `sellerId`.
+
 ## 7. Señales y veredictos
 
 Score: siete dimensiones con los pesos versionados en `config_v1.json`: demanda local 30%, tendencia de búsqueda 15%, brecha competitiva 20%, evolución del marketplace 10%, intención social 15%, Meta Ads 5%, estacionalidad 5%. Los valores se normalizan a 0–1 y se muestran multiplicados por 100. Los datos ausentes no reciben cero; se omiten y los pesos disponibles se renormalizan. Cobertura <0,6 o falta de demanda directa implica `score=null`. Muestra cobertura ponderada y número de dimensiones con dato.
