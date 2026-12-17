@@ -14,7 +14,7 @@ from typing import Any
 
 
 _LIMIT_RE = re.compile(
-    r"(?:at\s+most|max(?:imum)?|máximo)\s+(\d+)\s+(?:rows?|filas?)",
+    r"(?:at\s+most|up\s+to|max(?:imum)?|máximo)\s+(\d+)\s+(?:rows?|filas?)",
     re.IGNORECASE,
 )
 

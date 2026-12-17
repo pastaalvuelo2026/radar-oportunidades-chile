@@ -650,15 +650,16 @@
       "limite_filas_por_busqueda": 10,
       "detectado_en": "2026-12-17",
       "evidencia_run_ids": [
-        "CUrjUMRyNfFfd4e5V"
+        "CUrjUMRyNfFfd4e5V",
+        "IHUpB40V9NyhYqusW"
       ],
       "plan_actual_conocido": "free",
       "ultima_corrida": {
         "results_limit_solicitado": 50,
         "resultados_obtenidos": 10,
-        "run_id": "CUrjUMRyNfFfd4e5V"
+        "run_id": "IHUpB40V9NyhYqusW"
       },
-      "notas": "Apify Free plan: this run returns half of the data, at most 10 rows (maxItems 100 → 10 per search, deals or store page). On any paid Apify plan you get the full data. Not charged.",
+      "notas": "Done: 10 product(s); Apify Free plan: half of the data, up to 10 rows (maxItems 100 → 10 per search, deals or store page). On any paid Apify plan you get the full data. Not charged.",
       "cambio_plan_detectado": false
     },
     "jchame/mercadolibre-chile-scraper": {

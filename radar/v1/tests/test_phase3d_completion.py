@@ -336,6 +336,17 @@ class PlanLimitDetectionTests(unittest.TestCase):
             self.assertEqual(alert["limite_filas"], 10)
             self.assertEqual(dashboard_plan_alerts(path)[0]["limite_filas"], 10)
 
+    def test_up_to_plan_warning_extracts_limit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "actores.json"
+            self._registry(path)
+            warning = "Apify Free plan returns half the data, up to 10 rows per search."
+            alert = observe_plan_limit(actor_id="lergassy/actor", requested=50, obtained=10,
+                response={"error_message": warning, "run_id": "run-up-to"}, registry_path=path,
+                detected_at=datetime(2026, 12, 17, tzinfo=timezone.utc))
+            self.assertEqual(alert["limite_filas"], 10)
+            self.assertEqual(alert["tipo"], "limite_plan_detectado")
+
     def test_higher_result_than_known_limit_alerts_plan_change_without_changing_n(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "actores.json"
