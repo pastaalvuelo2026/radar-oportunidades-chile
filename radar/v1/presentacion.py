@@ -216,7 +216,7 @@ def build_barrida_rows(rows: Iterable[dict[str, Any]], *, concept_name: str,
             "conceptos_detectados": concept_name,
             "concepto_principal_id": concept_id,
             "snapshot_id": snapshot_id,
-            "veredicto": decision.get("veredicto", "INDETERMINADO"),
+            "veredicto": decision.get("veredicto", row.get("veredicto", "no_recalculado_en_esta_ficha")),
             "estado": row.get("snapshot_estado") or row.get("estado"),
             "link_ficha_concepto": "v1 · Detalle concepto",
         })
