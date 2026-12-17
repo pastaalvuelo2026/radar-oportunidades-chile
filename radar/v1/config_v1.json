@@ -233,7 +233,16 @@
   },
   "n_efectivo_minimo": {
     "valor": null,
-    "recalibrado_por": "D4_pendiente",
-    "razon": "No fijar el mínimo con base en una sola respuesta del actor; calibrar cobertura, variabilidad y errores observados."
+    "recalibrado_por": "D4_2026-12-17",
+    "razon": "N_relevante_real=6 (<10); solo Lergassy pudo ejecutarse porque Jchame no superó la validación dinámica. Reconsiderar query antes de D6.",
+    "rango_observado": {
+      "actor": "lergassy/mercadolibre-products-scraper",
+      "solicitados": 50,
+      "obtenidos": 10,
+      "unicos": 10,
+      "relevantes": 6,
+      "totalResults": 2005,
+      "limitacion": "plan gratuito del actor devuelve máximo 10 filas por búsqueda; no es estimación del universo observable"
+    }
   }
 }

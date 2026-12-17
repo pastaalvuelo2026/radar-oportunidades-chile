@@ -160,7 +160,7 @@
         }
       ],
       "url_tarifas": "https://apify.com/lergassy/mercadolibre-products-scraper/pricing",
-      "notas": "Historial piloto observado: 1 completa y 1 fallida. No constituye validación de contrato.",
+      "notas": "Historial piloto observado: 1 completa y 1 fallida. No constituye validación de contrato. D4 2026-12-17: principal se mantiene; configuración pidió 50, plan gratuito devolvió 10 (aviso explícito free-half, máximo 10 por búsqueda), 10 únicos y 6 relevantes; totalResults=2005. Costo real USD 0.025; revisar plan/actor/query antes de aumentar N.",
       "fecha_validacion_dinamica": "2026-12-17T10:19:13Z",
       "pricing_model": "PAY_PER_EVENT",
       "version_actor": "0.1.153",
