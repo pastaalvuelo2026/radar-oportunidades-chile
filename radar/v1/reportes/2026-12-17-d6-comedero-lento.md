@@ -9,6 +9,7 @@
 - Estado: `SUCCEEDED`; 34 reseñas individuales fechadas + 5 filas de estado.
 - Coste real: USD 0.1468 / CLP 149.63; coste cotizado USD 0.32105 / CLP 327.23.
 - Reserva: USD 0.4816; estado final `conciliada`.
+- El input de API pidió `maxTotalChargeUsd=0.4816`; la metadata final de Apify informa un límite efectivo de USD 0.275178. El cargo final quedó por debajo de ambos.
 - Apify reportó dos resultados `CAPPED` a 15, dos `COMPLETE` y una publicación sin reseñas. En las entradas de catálogo hubo deduplicación de reseñas compartidas.
 
 ## Atribución y resumen
