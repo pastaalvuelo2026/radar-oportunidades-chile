@@ -38,47 +38,28 @@
   },
   "demanda_directa": {
     "gate_cumple": true,
-    "muestra_minima_listings": 10,
+    "muestra_minima_listings": 40,
     "reviews_individuales_fechadas": true,
     "ventana_reviews_dias": 90,
-    "vendidos_texto_alcances_elegibles": [
-      "publicacion",
-      "catalogo_solo_si_chile_only_confirmado"
-    ],
+    "alcance_resenas_elegible": "publicacion",
+    "confianza_vinculo_minima": 0.7,
+    "vendidos_texto_uso": "contextual_no_gate_v1",
     "contador_catalogo_geografia_desconocida": "informativo_no_gate",
     "contador_agregado_sin_fechas": "no_satisface_reviews_directas",
     "si_falta": "INDETERMINADO_sin_demanda_directa"
   },
   "gate_estable_brecha": {
-    "demanda_directa": {
-      "muestra_minima_listings": 10,
-      "ventana_reviews_dias": 90
-    },
-    "senal_brecha": {
-      "caminos": [
-        {
-          "tipo": "monopolio_trivial",
-          "condicion": "vendedores_activos_con_stock == 1",
-          "grupo_comparable_requerido": false
-        },
-        {
-          "tipo": "percentil_25",
-          "condicion": "vendedores_activos <= P25",
-          "minimo_grupo": 10,
-          "unidad_grupo": "conceptos",
-          "misma_fuente": true,
-          "mismo_metodo_muestreo": true,
-          "mismo_parametros_hash_metodo": true
-        }
-      ]
-    },
-    "si_falta_demanda": "INDETERMINADO_sin_demanda_directa",
-    "si_falta_brecha": "INDETERMINADO_sin_senal_brecha_medible",
-    "calibracion": "provisional_v1"
+    "modelo": "muestra_v1",
+    "demanda": "reseñas_publicacion_fechadas_90d",
+    "competencia": "vendedores_con_stock_y_resenas_en_muestra",
+    "percentil_25_activo_v1": false,
+    "dispersion_precio_activa_v1": false,
+    "si_falta_muestra_o_cobertura": "INDETERMINADO"
   },
   "percentil_25_vendedores": {
     "minimo_grupo": 10,
     "unidad_grupo": "conceptos",
+    "activo_en_v1": false,
     "aplica_solo_con_grupo_comparable": true,
     "misma_fuente": true,
     "mismo_metodo_muestreo": true,
@@ -88,6 +69,44 @@
   },
   "calibracion_ventas": "sin_calibrar_v1",
   "estimacion_ventas": "no_disponible_v1",
+  "sample_sizes": {
+    "descubrimiento": {"solicitados": 20, "minimo_efectivo": 15},
+    "shortlist": {"solicitados": 40, "minimo_efectivo": 30},
+    "validacion": {"solicitados": 50, "minimo_efectivo": 40},
+    "tracking": {"solicitados": 50, "minimo_delta": 40}
+  },
+  "indice_recencia_muestra": {
+    "ventana_actual_dias": 30,
+    "ventana_previa_dias": 60,
+    "min_cobertura_por_ventana": 0.3,
+    "requiere_reseñas_individuales_fechadas": true,
+    "requiere_alcance_publicacion": true,
+    "catalogo_elegible": false,
+    "si_cobertura_no_verificada": "no_calculable",
+    "si_ambas_ventanas_sin_resenas": "sin_actividad_observable"
+  },
+  "umbrales_v1_estable": {
+    "muestra_efectiva_minima": 40,
+    "resenas_publicacion_90d_min": 15,
+    "vendedores_con_stock_y_resenas_max": 5,
+    "cobertura_muestra_min": 0.3,
+    "dispersion_precio_estado": "no_calculada_v1",
+    "calibracion": "provisional_v1",
+    "alcance_veredicto": "solo_muestra_observada"
+  },
+  "umbrales_v1_emergente": {
+    "muestra_efectiva_minima": 40,
+    "resenas_publicacion_90d_min": 10,
+    "indice_recencia_muestra_min": 1.5,
+    "actividad_previa_cero": "actividad_emergente_en_muestra",
+    "alcance_veredicto": "solo_muestra_observada"
+  },
+  "taxonomia_veredictos_v1": {
+    "no_cumple": ["demanda_debil_en_muestra", "muestra_concentrada", "actividad_declinante_en_muestra"],
+    "indeterminado": ["sin_datos", "muestra_insuficiente_efectiva", "sin_fechas_resenas", "cobertura_insuficiente", "sin_catalogo_observable"],
+    "no_fusionar_veredictos_entre_plataformas": true
+  },
+  "percentil_25_calibracion_v2_pendiente": true,
   "validacion_actores": {
     "cap_por_actor_clp": 800,
     "limite_total_setup_clp": 2000,
@@ -109,8 +128,8 @@
       "shortlist": 1000,
       "validacion": 1500
     },
-    "fase_actual": "3b",
-    "tope_fase_actual_clp": 2000,
+    "fase_actual": "3c",
+    "tope_fase_actual_clp": 1500,
     "topes_fase_clp": {
       "3b": 2000,
       "3c": 1500,

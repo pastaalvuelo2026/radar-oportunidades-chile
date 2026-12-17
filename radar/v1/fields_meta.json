@@ -123,7 +123,8 @@
       "tipo": "integer",
       "nombre_simple": "Reseñas individuales fechadas de Mercado Libre",
       "alcance": "publicacion_o_catalogo",
-      "definicion": "Conteo de reseñas individuales con fecha en ventana comparable, deduplicadas por ID.",
+      "definicion": "Conteo deduplicado de reseñas individuales fechadas en ventana comparable. Alcances posibles: publicacion o catalogo.",
+      "regla_gate": "Solo alcance=publicacion, confianza_vinculo>=0.7 y fecha <=90 días. Catálogo queda aparte y nunca entra al gate ni al índice de recencia.",
       "no_demuestra": "No equivale a unidades vendidas. No usar si son contadores agregados o la extracción tiene periodo incompleto."
     },
     {
@@ -139,8 +140,80 @@
       "tipo": "enum",
       "nombre_simple": "Evidencia directa de demanda",
       "alcance": "concepto",
-      "definicion": "Fuerte, débil o ausente, según señales elegibles y mínimo de diez publicaciones con señal.",
-      "no_demuestra": "No es una estimación de unidades vendidas ni una medida de rentabilidad."
+      "definicion": "Resultado provisional limitado a la muestra de publicaciones relevantes con resultado de extracción de reseñas verificable.",
+      "no_demuestra": "No es una estimación de unidades vendidas, no describe todo el mercado ni mide rentabilidad."
+    },
+    {
+      "campo": "n_solicitados",
+      "tipo": "integer",
+      "nombre_simple": "Resultados solicitados",
+      "alcance": "consulta_y_fuente",
+      "definicion": "Cantidad máxima de resultados pedida al actor.",
+      "no_demuestra": "No indica cuántos devolvió ni que la muestra sea representativa."
+    },
+    {
+      "campo": "n_obtenidos",
+      "tipo": "integer",
+      "nombre_simple": "Resultados obtenidos",
+      "alcance": "captura_y_fuente",
+      "definicion": "Filas de publicaciones recibidas del actor antes de deduplicar.",
+      "no_demuestra": "Puede incluir duplicados o resultados irrelevantes."
+    },
+    {
+      "campo": "n_unicos",
+      "tipo": "integer",
+      "nombre_simple": "Publicaciones únicas",
+      "alcance": "captura_y_fuente",
+      "definicion": "Resultados distintos por ID local tras deduplicación dentro de la fuente.",
+      "no_demuestra": "No equivale a productos únicos entre marketplaces."
+    },
+    {
+      "campo": "n_relevantes",
+      "tipo": "integer",
+      "nombre_simple": "Publicaciones relevantes",
+      "alcance": "concepto_y_fuente",
+      "definicion": "Publicaciones únicas que pasan el criterio de relevancia del concepto.",
+      "no_demuestra": "No prueba que la muestra represente todo el mercado."
+    },
+    {
+      "campo": "n_efectivo_resenas",
+      "tipo": "integer",
+      "nombre_simple": "Publicaciones con resultado de reseñas verificable",
+      "alcance": "muestra_y_fuente",
+      "definicion": "Publicaciones relevantes para las que el actor confirmó un resultado completo, incluso cero reseñas.",
+      "no_demuestra": "No se puede inferir de las publicaciones que simplemente aparecieron en la búsqueda."
+    },
+    {
+      "campo": "cobertura_muestra",
+      "tipo": "numeric_o_null",
+      "nombre_simple": "Cobertura de revisión de la muestra",
+      "alcance": "muestra_y_fuente",
+      "definicion": "Publicaciones relevantes con resultado de reseñas verificable / publicaciones relevantes.",
+      "no_demuestra": "No es reseñas de publicación dividido por reseñas de catálogo ni cobertura del mercado total."
+    },
+    {
+      "campo": "indice_recencia_muestra",
+      "tipo": "numeric_o_null",
+      "nombre_simple": "Índice de recencia de reseñas en la muestra",
+      "alcance": "muestra_y_periodo",
+      "definicion": "Ritmo diario de reseñas individuales de publicación en 30 días / ritmo diario en los 60 días previos; requiere cobertura verificable >=0.3 en ambas ventanas.",
+      "no_demuestra": "No mide crecimiento del mercado. Reseñas de catálogo no entran."
+    },
+    {
+      "campo": "ventanas_indice_recencia",
+      "tipo": "object",
+      "nombre_simple": "Ventanas usadas por el índice de recencia",
+      "alcance": "muestra_y_periodo",
+      "definicion": "Período actual de 30 días, período anterior de 60 días, cobertura de ambos y fuente de fechas.",
+      "no_demuestra": "Fechas parciales del scraper no demuestran que todas las reseñas del período hayan sido capturadas."
+    },
+    {
+      "campo": "corroboracion",
+      "tipo": "enum",
+      "nombre_simple": "Relación entre fuentes",
+      "alcance": "fuentes",
+      "definicion": "Describe si fuentes aportan métricas equivalentes; en v1 ML y Falabella mantienen veredictos separados.",
+      "no_demuestra": "Dos etiquetas coincidentes con métricas distintas no implican alta confianza."
     },
     {
       "campo": "vendedores_activos_con_stock",

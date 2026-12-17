@@ -38,7 +38,11 @@ def actor_input(actor_id: str, query: str, *, max_items: int = 5,
             raise ValueError("Hyperbach requiere al menos 5 URLs de publicaciones de Mercado Libre Chile")
         if max_reviews_per_product < 1 or max_reviews_per_product * len(urls) > 90:
             raise ValueError("El máximo de reseñas supera el límite controlado de 90")
-        return {"productUrls": urls, "maxItems": max_reviews_per_product * len(urls),
+        # Hyperbach emits a product outcome row as well as individual reviews.
+        # Reserve both in the dataset limit so 50 one-review probes can still
+        # report the per-publication completeness/no-reviews status.
+        output_rows = (max_reviews_per_product + 1) * len(urls)
+        return {"productUrls": urls, "maxItems": output_rows,
                 "maxReviewsPerProduct": max_reviews_per_product, "includeStarsOnly": False,
                 "sort": "newest", "sitePools": "own"}
     raise ValueError(f"No hay constructor de input validado para {actor_id}")

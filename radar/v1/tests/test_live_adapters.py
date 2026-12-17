@@ -53,10 +53,18 @@ class ContractTests(unittest.TestCase):
         data = actor_input("hyperbach/mercadolibre-reviews-scraper", "comedero lento",
                            max_items=5, target_urls=urls, max_reviews_per_product=5)
         self.assertEqual(data["productUrls"], urls)
-        self.assertEqual(data["maxItems"], 25)
+        self.assertEqual(data["maxItems"], 30)
         self.assertFalse(data["includeStarsOnly"])
         self.assertEqual(data["sort"], "newest")
         self.assertEqual(data["sitePools"], "own")
+
+    def test_hyperbach_reserves_dataset_rows_for_outcome_and_reviews_for_n50(self):
+        urls = [f"https://articulo.mercadolibre.cl/MLC-{i}-producto" for i in range(1, 51)]
+        data = actor_input("hyperbach/mercadolibre-reviews-scraper", "comedero lento",
+                           max_items=50, target_urls=urls, max_reviews_per_product=1)
+        self.assertEqual(len(data["productUrls"]), 50)
+        self.assertEqual(data["maxItems"], 100)
+        self.assertEqual(data["maxReviewsPerProduct"], 1)
 
     def test_review_contract_requires_individual_date_and_mlc_site(self):
         rows = [{"record_type": "review", "review_id": f"r{i}", "date": "2026-12-01T12:00:00Z", "review_site": "MLC",

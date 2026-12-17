@@ -34,27 +34,30 @@ def classify_observation(observation: dict, *, today: date | None = None, review
     geo = observation.get("geografia_ventas", "desconocida")
     linked = observation.get("concepto_atribuible") is True or (
         observation.get("confianza_vinculo") is not None
-        and float(observation["confianza_vinculo"]) >= 0.9
+        and float(observation["confianza_vinculo"]) >= 0.7
     )
 
     if source in INDIRECT_SOURCES:
         return {"carril": "demanda_indirecta", "elegible_gate": False, "razon": "senal_indirecta"}
 
     if metric in {"vendidos_texto", "soldText", "soldQuantity", "sold_quantity"}:
-        if scope == "publicacion" and linked:
-            return {"carril": "demanda_directa", "elegible_gate": True, "razon": "ventas_texto_de_publicacion"}
-        if scope == "catalogo" and geo == "chile_confirmado" and linked:
-            return {"carril": "demanda_directa", "elegible_gate": True, "razon": "catalogo_chile_confirmado"}
-        return {"carril": "informativa_no_gate", "elegible_gate": False, "razon": "alcance_o_geografia_no_atribuible"}
+        # Fase 3c scoring is based on dated publication reviews only. Preserve
+        # sales counters as context, but don't use their uncertain accumulated
+        # scope or period as the v1 demand gate.
+        return {"carril": "informativa_no_gate", "elegible_gate": False,
+                "razon": "contador_ventas_contextual_no_gate_v1"}
 
     if metric in {"review_individual_date", "review_date"}:
         review_date = _as_date(observation.get("fecha_resena") or observation.get("valor_normalizado"))
-        if scope in {"publicacion", "catalogo"} and linked and review_date:
+        # Reviews of a catalog are kept as a complementary signal only. They
+        # never satisfy direct demand or the review recency fallback.
+        if scope == "publicacion" and linked and review_date:
             age = (today - review_date).days
             if 0 <= age <= review_window_days:
                 return {"carril": "demanda_directa", "elegible_gate": True, "razon": "resena_individual_fechada_reciente"}
             return {"carril": "informativa_no_gate", "elegible_gate": False, "razon": "resena_fuera_de_ventana"}
-        return {"carril": "informativa_no_gate", "elegible_gate": False, "razon": "resena_sin_fecha_o_vinculo"}
+        reason = "resena_catalogo_no_gate" if scope == "catalogo" else "resena_sin_fecha_o_vinculo"
+        return {"carril": "informativa_no_gate", "elegible_gate": False, "razon": reason}
 
     if metric in {"reviews_count", "reviewCount", "ratingCount"}:
         return {"carril": "informativa_no_gate", "elegible_gate": False, "razon": "contador_agregado_sin_fechas_individuales"}
