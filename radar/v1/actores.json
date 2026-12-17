@@ -12,7 +12,7 @@
       "validado": false,
       "contrato_pasa": false,
       "fecha_validacion_estatica": "2026-12-17T17:36:54.326521Z",
-      "fecha_prueba_dinamica": "2026-12-17T17:45:28.132226+00:00",
+      "fecha_prueba_dinamica": "2026-12-17T20:13:58.937676+00:00",
       "campos_minimos_cubiertos": [
         "item_id",
         "title",
@@ -42,7 +42,7 @@
         }
       ],
       "url_tarifas": "https://apify.com/jchame/mercadolibre-chile-scraper/pricing",
-      "notas": "Historial piloto observado: 1 ejecución completa y 2 fallidas. No constituye validación de contrato. Validación dinámica pre-D4: primera corrida pasó 5/5 con schema snake_case; segunda corrida FAILED con 0 filas y USD 0; contrato global rechazado por falta de estabilidad entre corridas. Mantener validado=false.",
+      "notas": "Historial piloto observado: 1 ejecución completa y 2 fallidas. No constituye validación de contrato. Validación dinámica pre-D4: primera corrida pasó 5/5 con schema snake_case; segunda corrida FAILED con 0 filas y USD 0; contrato global rechazado por falta de estabilidad entre corridas. Mantener validado=false. Reintento dinámico único post-D4 (2026-12-17): corrida adicional FAILED con 0 filas y 0 cargos; mensaje: \"MercadoLibre search pages were blocked/failed and no listings were saved. This is a scraping failure, not evidence of no competition.\". No reintentar más; no usar como fallback ML.",
       "actor_version_observada": "0.2.22 / build fRdWCQEgCg0RK1MVe",
       "ultima_validacion_3b": {
         "validation_batch_id": "jchame_pre_d4_20261217",
@@ -94,6 +94,50 @@
               "failOnBlockedNoItems": true,
               "includeRaw": false
             }
+          },
+          {
+            "corrida": 3,
+            "validation_batch_id": "jchame_retry_20261217",
+            "run_id": "Fi1DBDQX59rhCwFg2",
+            "estado": "fallida",
+            "items": 0,
+            "contrato_pasa": false,
+            "contract_ratio": 0.0,
+            "costo_usd": 0.0,
+            "costo_clp": 0.0,
+            "dataset_id": "ZwjThZTyXM2Wd4KSS",
+            "motivo": "MercadoLibre search pages were blocked/failed and no listings were saved. This is a scraping failure, not evidence of no competition.",
+            "apify_input": {
+              "maxPagesPerQuery": 1,
+              "maxItems": 5,
+              "maxItemsPerQuery": 5,
+              "searchQueries": [
+                "comedero lento para perros"
+              ],
+              "browserFallback": true,
+              "failOnBlockedNoItems": true,
+              "includeRaw": false
+            },
+            "apify_response": {
+              "apify_status": "FAILED",
+              "run_id": "Fi1DBDQX59rhCwFg2",
+              "dataset_id": "ZwjThZTyXM2Wd4KSS",
+              "actor_version": "fRdWCQEgCg0RK1MVe",
+              "started_at": "2026-12-17T20:10:09.779Z",
+              "finished_at": "2026-12-17T20:13:05.578Z",
+              "actual_cost_usd": 0.0,
+              "charged_event_counts": {
+                "apify-default-dataset-item": 0
+              },
+              "event_usage": {
+                "apify-default-dataset-item": {
+                  "eventTitle": "MLC listing",
+                  "eventTotalUsd": 0
+                }
+              },
+              "error_message": "MercadoLibre search pages were blocked/failed and no listings were saved. This is a scraping failure, not evidence of no competition.",
+              "result_limit": 5
+            }
           }
         ]
       },
@@ -103,7 +147,8 @@
         "provider": "open.er-api.com",
         "updated_at": "2026-12-17T00:02:32+00:00"
       },
-      "nota_validacion_estatica": "Metadatos y pricing consultados en API autenticada de Apify; versión 0.2.22, evento apify-default-dataset-item USD 0.0015. Schema observado en dataset de la primera corrida; contrato dinámico global rechazado por segunda corrida fallida."
+      "nota_validacion_estatica": "Metadatos y pricing consultados en API autenticada de Apify; versión 0.2.22, evento apify-default-dataset-item USD 0.0015. Schema observado en dataset de la primera corrida; contrato dinámico global rechazado por segunda corrida fallida.",
+      "motivo_ultimo_reintento": "Reintento único posterior a la corrida aprobada: Apify FAILED; MercadoLibre bloqueó/falló páginas de búsqueda y no guardó publicaciones. Costo USD 0. No reintentar más; descartar como fallback ML."
     },
     {
       "actor_id": "lergassy/mercadolibre-products-scraper",
@@ -599,5 +644,29 @@
     "proxy_residencial_transfer_gbyte": 8,
     "nota": "Tarifa consultada en la cuenta Apify nivel FREE el 2026-12-16; la ejecución debe consultar precio vigente y volumen real."
   },
-  "regla_fase_3b": "Lergassy principal ML; Jchame fallback de ML; KareninaTech principal Falabella. La validación de contrato se ejecuta por el flujo de validación, luego se aplica el gate normal."
+  "regla_fase_3b": "Lergassy principal ML; Jchame fallback de ML; KareninaTech principal Falabella. La validación de contrato se ejecuta por el flujo de validación, luego se aplica el gate normal.",
+  "limite_plan_observado": {
+    "lergassy/mercadolibre-products-scraper": {
+      "limite_filas_por_busqueda": 10,
+      "detectado_en": "2026-12-17",
+      "evidencia_run_ids": [
+        "CUrjUMRyNfFfd4e5V"
+      ],
+      "plan_actual_conocido": "free",
+      "ultima_corrida": {
+        "results_limit_solicitado": 50,
+        "resultados_obtenidos": 10,
+        "run_id": "CUrjUMRyNfFfd4e5V"
+      },
+      "notas": "Apify Free plan: this run returns half of the data, at most 10 rows (maxItems 100 → 10 per search, deals or store page). On any paid Apify plan you get the full data. Not charged.",
+      "cambio_plan_detectado": false
+    },
+    "jchame/mercadolibre-chile-scraper": {
+      "limite_filas_por_busqueda": null,
+      "detectado_en": null,
+      "evidencia_run_ids": [],
+      "plan_actual_conocido": "free",
+      "notas": "Sin límite de plan confirmado; validación dinámica falló en 2 de 3 corridas del lote y no se reintentará."
+    }
+  }
 }
