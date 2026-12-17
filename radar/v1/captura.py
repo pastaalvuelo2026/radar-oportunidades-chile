@@ -11,7 +11,7 @@ import re
 from datetime import datetime, timezone
 from statistics import median
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from .resolucion import normalize_name
 
@@ -214,22 +214,51 @@ def review_observations(
             confidence = _confidence(canonical_concept, str(listing.get("title") or ""))
         else:
             input_url = str(row.get("input") or "")
-            match = re.search(r"/p/(MLC\d+)", urlparse(input_url).path)
-            catalog_id = match.group(1) if match else "desconocido"
-            scope, local_id = "catalogo", catalog_id
-            key = f"MLC:catalogo:input:{catalog_id}"
-            confidence = 0.0
+            path = urlparse(input_url).path
+            input_catalog_match = re.search(r"/p/(MLC\d+)", path, re.I)
+            input_catalog_id = input_catalog_match.group(1).upper() if input_catalog_match else None
+            actor_catalog_id = (row.get("catalog_product_id") or row.get("review_catalog_id"))
+            product_id = str(row.get("product_id") or "")
+            if actor_catalog_id is None and product_id and product_id != review_item:
+                actor_catalog_id = product_id
+            actor_catalog_id = str(actor_catalog_id).upper() if actor_catalog_id else None
+            if actor_catalog_id or input_catalog_id:
+                # Keep the requested catalog identity when the actor returns a
+                # conflicting catalog/product ID; the conflict gets no link.
+                catalog_id = input_catalog_id or actor_catalog_id or "desconocido"
+                scope, local_id = "catalogo", catalog_id
+                key = f"MLC:catalogProductId:{catalog_id}"
+                title_for_link = str(row.get("catalog_title") or row.get("product_title") or "")
+                if not title_for_link and input_catalog_id:
+                    title_for_link = unquote(path.rsplit("/p/", 1)[0].rsplit("/", 1)[-1]).replace("-", " ")
+                confidence = (
+                    _confidence(canonical_concept, title_for_link)
+                    if actor_catalog_id == catalog_id and title_for_link else 0.0
+                )
+            elif review_item:
+                # A returned listing ID proves publication identity, but it
+                # does not link an unsampled listing to this concept/seller.
+                scope, local_id = "publicacion", review_item
+                key = f"MLC:itemId:{review_item}"
+                confidence = 0.0
+            else:
+                scope, local_id = "desconocido", str(row["review_id"])
+                key = f"MLC:desconocido:review:{row['review_id']}"
+                confidence = 0.0
+        entity_type = "producto" if scope == "desconocido" else scope
         output.append({
             "fuente": "mercadolibre_cl", "pais": "CL", "site_context": "MLC",
-            "entidad_tipo": scope, "entidad_id_local": str(row["review_id"]),
+            "entidad_tipo": entity_type, "entidad_id_local": str(row["review_id"]),
             "entidad_clave_compuesta": key, "metrica": "review_individual_date",
             "valor_original": str(row["date"]),
             "valor_normalizado": {"review_id": str(row["review_id"]), "fecha": row["date"],
                                   "review_site": row.get("review_site"), "review_item_id": review_item or None,
                                   "review_catalog_id": row.get("review_catalog_id"),
+                                  "catalog_product_id": row.get("catalog_product_id"),
                                   "product_id": row.get("product_id"), "rating": row.get("rating"),
                                   "has_text": row.get("has_text"), "input_url": row.get("input"),
-                                  "identity_match": bool(review_item and listing)},
+                                  "identity_match": bool(review_item and listing),
+                                  "alcance_identidad": scope},
             "unidad": "fecha_iso8601", "periodo_inicio": row["date"], "periodo_fin": row["date"],
             "alcance": scope, "alcance_senal": "producto", "confianza_vinculo": confidence,
             "confianza_senal": None, "geografia_ventas": "no_aplica", "actor_id": actor_id,

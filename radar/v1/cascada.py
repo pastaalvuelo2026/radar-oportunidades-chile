@@ -210,6 +210,7 @@ def run_enrichment(
     actors = enrichment_actors(registry, role)
     if platform:
         actors = [actor for actor in actors if actor.get("plataforma") == platform]
+    actors.sort(key=lambda actor: 0 if actor.get("principal_o_respaldo") == "principal" else 1)
     attempts: list[ActorAttempt] = []
     items: list[dict] = []
     for actor in actors:
@@ -240,5 +241,9 @@ def run_enrichment(
         attempts.append(ActorAttempt(actor["clave"], actor["actor_id"], state, reason, result, parametros_hash=parametros_hash))
         if not reason:
             items.extend(result.get("items") or [])
+            # A working primary is sufficient. Backups are only fallback
+            # attempts; they must not become duplicate independent samples.
+            if actor.get("principal_o_respaldo") == "principal":
+                break
     status = "ok" if attempts and all(item.status in {"ok", "success", "succeeded"} for item in attempts) else ("parcial" if items else ("bloqueado" if attempts and all(item.status in {"bloqueado", "idempotency_duplicate"} for item in attempts) else "fallo"))
     return CascadeResult(platform or role, status, attempts, items)

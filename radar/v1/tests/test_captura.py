@@ -74,8 +74,8 @@ class CaptureNormalizationTests(unittest.TestCase):
         self.assertEqual(out[0]["periodo_inicio"], "2026-12-01T00:00:00Z")
         self.assertEqual(out[0]["valor_normalizado"]["identity_match"], True)
         self.assertEqual(out[1]["alcance"], "catalogo")
-        self.assertEqual(out[1]["entidad_clave_compuesta"], "MLC:catalogo:input:MLC99")
-        self.assertEqual(out[1]["confianza_vinculo"], 0.0)
+        self.assertEqual(out[1]["entidad_clave_compuesta"], "MLC:catalogProductId:MLC99")
+        self.assertLess(out[1]["confianza_vinculo"], 0.7)
         self.assertEqual(out[1]["valor_normalizado"]["review_item_id"], "MLC2")
         self.assertEqual(out[1]["valor_normalizado"]["identity_match"], False)
 

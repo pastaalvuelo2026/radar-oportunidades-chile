@@ -52,7 +52,10 @@ class ApifyAdapter:
         if max_items < 1 or max_total_charge_usd <= 0:
             raise ValueError("El run debe tener max_items y tope de cobro positivos")
         encoded = urllib.parse.quote(actor_id, safe="")
-        query = {"waitForFinish": 60, "maxItems": max_items,
+        # Starting a run synchronously with waitForFinish can time out after
+        # Apify has already created and charged the run. Start asynchronously,
+        # then poll by the returned run ID so the caller can reconcile reliably.
+        query = {"waitForFinish": 0, "maxItems": max_items,
                  "maxTotalChargeUsd": f"{max_total_charge_usd:.6f}",
                  "memory": 512, "timeout": timeout_secs, "build": "latest"}
         initial = self._request("POST", f"/v2/acts/{encoded}/runs", query=query, body=actor_input)

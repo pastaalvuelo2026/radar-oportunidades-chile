@@ -90,6 +90,35 @@ class CascadeTests(unittest.TestCase):
         sparse = {"status": "succeeded", "required_fields": ["a", "b"], "items": [{}, {}, {}]}
         self.assertEqual(fallback_reason(sparse), "menos_50_por_ciento_campos_en_3_o_mas_items")
 
+    def test_enrichment_prefers_primary_and_does_not_run_backup_after_success(self):
+        registry = {"version": "v1", "actores": [
+            {"clave": "MetaBackup", "actor_id": "example/meta-backup", "plataforma": "meta_ads",
+             "rol": "ads", "principal_o_respaldo": "respaldo", "validado": True, "contrato_pasa": True},
+            {"clave": "MetaPrimary", "actor_id": "example/meta-primary", "plataforma": "meta_ads",
+             "rol": "ads", "principal_o_respaldo": "principal", "validado": True, "contrato_pasa": True},
+        ]}
+        runner = Mock(return_value={"status": "succeeded", "run_id": "primary", "items": [{"id": "ad1"}]})
+        result = run_enrichment("ads", ["concepto:c1"], registry=registry, runner=runner,
+                                parametros_hash="p", window="w", platform="meta_ads")
+        self.assertEqual(result.status, "ok")
+        self.assertEqual(result.attempts[0].actor_key, "MetaPrimary")
+        runner.assert_called_once()
+
+    def test_enrichment_uses_backup_only_after_primary_failure(self):
+        registry = {"version": "v1", "actores": [
+            {"clave": "MetaBackup", "actor_id": "example/meta-backup", "plataforma": "meta_ads",
+             "rol": "ads", "principal_o_respaldo": "respaldo", "validado": True, "contrato_pasa": True},
+            {"clave": "MetaPrimary", "actor_id": "example/meta-primary", "plataforma": "meta_ads",
+             "rol": "ads", "principal_o_respaldo": "principal", "validado": True, "contrato_pasa": True},
+        ]}
+        runner = Mock(side_effect=[{"status": "failed", "items": []},
+                                   {"status": "succeeded", "run_id": "backup", "items": [{"id": "ad1"}]}])
+        result = run_enrichment("ads", ["concepto:c1"], registry=registry, runner=runner,
+                                parametros_hash="p", window="w", platform="meta_ads")
+        self.assertEqual(result.status, "parcial")
+        self.assertEqual([attempt.actor_key for attempt in result.attempts], ["MetaPrimary", "MetaBackup"])
+        self.assertEqual(runner.call_count, 2)
+
     def test_run_reconciliation_zero_one_many(self):
         self.assertEqual(reconcile_runs([])["accion"], "crear")
         self.assertEqual(reconcile_runs([{"run_id": "1"}])["accion"], "reutilizar")

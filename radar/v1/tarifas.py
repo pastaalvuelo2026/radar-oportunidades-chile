@@ -85,6 +85,7 @@ def fetch_actor_pricing(actor_id: str, *, token: str | None = None) -> dict[str,
         raise QuoteError(f"No se pudo resolver el precio del nivel {tier} para {actor_id}")
     return {"actor_id": actor_id, "apify_actor_id": actor.get("id"), "actor_version": (actor.get("taggedBuilds") or {}).get("latest", {}).get("buildNumber"),
             "pricing_model": active.get("pricingModel"), "pricing_started_at": active.get("startedAt"),
+            "minimal_max_total_charge_usd": active.get("minimalMaxTotalChargeUsd"),
             "tier": tier, "currency": "USD", "tarifas_usd": rates, "eventos": event_meta,
             "consultado_en": datetime.now(timezone.utc).isoformat(), "fuente": "Apify API v2 / pricingInfos"}
 
@@ -114,6 +115,7 @@ def quote_run(actor_id: str, *, result_limit: int, run_count: int = 1,
     return {**pricing, "fx": fx, "event_counts": counts,
             "estimated_event_usd": round(total_usd, 8),
             "estimated_clp": round(total_usd * fx["rate"], 2),
+            "minimal_max_total_charge_clp": round(float(pricing.get("minimal_max_total_charge_usd") or 0) * fx["rate"], 2),
             "max_items_per_run": result_limit, "runs": run_count,
             "proxy_included_or_unknown": True,
             "nota": "La estimación usa tarifas de eventos; maxTotalChargeUsd/maxItems se fijan en el run cuando Apify lo admite."}

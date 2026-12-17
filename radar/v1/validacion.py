@@ -32,6 +32,13 @@ def actor_input(actor_id: str, query: str, *, max_items: int = 5,
                 "includeRaw": False}
     if actor_id == "kareninatech/falabella-scraper":
         return {"search_terms": [query], "max_items": max_items}
+    if actor_id == "sourabhbgp/mercadolibre-scraper":
+        urls = target_urls or []
+        if len(urls) < 5 or any(not _url_is_local(url, "mercadolibre_cl") for url in urls[:5]):
+            raise ValueError("Sourabh detail requiere 5 URLs de publicaciones de Mercado Libre Chile")
+        return {"mode": "product", "country": "CL", "productUrls": urls[:5], "maxItems": 5,
+                "includeReviews": False, "includeQuestions": False, "includeVariations": True,
+                "returnSimilarListings": False}
     if actor_id == "hyperbach/mercadolibre-reviews-scraper":
         urls = target_urls or []
         if len(urls) < 5 or any(not _url_is_local(url, "mercadolibre_cl") for url in urls):
@@ -41,6 +48,18 @@ def actor_input(actor_id: str, query: str, *, max_items: int = 5,
         return {"productUrls": urls, "maxItems": max_reviews_per_product * len(urls),
                 "maxReviewsPerProduct": max_reviews_per_product, "includeStarsOnly": False,
                 "sort": "newest", "sitePools": "own"}
+    if actor_id == "igolaizola/facebook-ad-library-scraper":
+        return {"query": query, "country": "CL", "maxItems": max_items, "fetchDetails": False}
+    if actor_id == "tenfoldfleet/google-trends-scraper":
+        return {"searchTerms": [query], "geo": "CL", "timeRange": "today 3-m", "maxItems": max_items,
+                "includeRegions": False, "hl": "es-CL"}
+    if actor_id == "clockworks/tiktok-scraper":
+        return {"searchQueries": [query], "resultsPerPage": max_items, "proxyCountryCode": "CL",
+                "commentsPerPost": 0}
+    if actor_id == "rastriq/fb-adlibrary-scraper":
+        return {"keyword": query, "country": "CL", "maxResults": max_items,
+                "proxyConfiguration": {"useApifyProxy": True, "apifyProxyGroups": ["RESIDENTIAL"],
+                                        "apifyProxyCountry": "CL"}}
     raise ValueError(f"No hay constructor de input validado para {actor_id}")
 
 
@@ -114,6 +133,53 @@ def evaluate_review_contract(items: list[dict]) -> dict[str, Any]:
                           "review_site": "MLC", "product_id": "present", "review_item_id": "retained when present; null means do not attribute to a seller"}}
 
 
+def evaluate_actor_contract(items: list[dict], *, actor: dict, input_data: dict) -> dict[str, Any]:
+    """Evalúa forma/contrato de cada actor sin convertir señales indirectas en ventas."""
+    role = actor.get("rol")
+    if role == "resenas":
+        return evaluate_review_contract(items)
+    if role in {"principal", "respaldo", "detalle"}:
+        result = evaluate_contract(items, platform=actor["plataforma"])
+        if role == "detalle":
+            required_ids = {"MLC" + match.group(1) for url in input_data.get("productUrls", [])
+                            if (match := re.search(r"/MLC-(\d+)-_JM", str(url)))}
+            got_ids = {str(row.get("itemId") or row.get("item_id") or row.get("id") or "") for row in items}
+            result["coincidencias_item_id"] = len(required_ids & got_ids)
+            result["contract_pasa"] = result["contract_pasa"] and len(required_ids & got_ids) >= 4
+        return result
+    fields = sorted(set().union(*(set(x) for x in items if isinstance(x, dict)))) if items else []
+    if role == "trends":
+        passing = [row for row in items if (row.get("geo") or row.get("geoCode")) == "CL"
+                   and (bool(row.get("timeline"))
+                        or (row.get("searchTerm") and row.get("trendsUrl") and row.get("error")))]
+        return {"items": len(items), "contract_passing_items": len(passing),
+                "contract_ratio": len(passing) / max(len(items), 1),
+                "contract_pasa": bool(passing), "fields_union": fields,
+                "top_level_schema": ["geo", "searchTerm", "timeRange", "trendsUrl"],
+                "dato_utilizable": any(bool(row.get("timeline")) for row in passing),
+                "nota_cobertura": "geo=CL es país de la consulta; el error explícito de poco volumen valida respuesta, no aporta una serie utilizable ni equivale a ventas locales."}
+    if role == "social":
+        passing = [row for row in items if (row.get("id") or row.get("videoId"))
+                   and (row.get("playCount") is not None or row.get("play_count") is not None)
+                   and (row.get("webVideoUrl") or row.get("url"))]
+        return {"items": len(items), "contract_passing_items": len(passing),
+                "contract_ratio": len(passing) / max(len(items), 1),
+                "contract_pasa": len(passing) >= 4, "fields_union": fields,
+                "top_level_schema": ["id", "playCount", "webVideoUrl"],
+                "nota_cobertura": "proxyCountryCode=CL no acredita país del creador ni audiencia."}
+    if role == "ads":
+        passing = [row for row in items if (row.get("ad_archive_id") or row.get("id"))
+                   and (row.get("page_id") or row.get("page_name") or row.get("advertiserName"))]
+        return {"items": len(items), "contract_passing_items": len(passing),
+                "contract_ratio": len(passing) / max(len(items), 1),
+                "contract_pasa": len(passing) >= 4, "fields_union": fields,
+                "top_level_schema": ["ad_archive_id|id", "page_id|page_name|advertiserName"],
+                "pais_consulta": input_data.get("country"),
+                "nota_cobertura": "país del filtro de biblioteca; anuncios no prueban ventas."}
+    return {"items": len(items), "contract_passing_items": 0, "contract_ratio": 0,
+            "contract_pasa": False, "fields_union": fields, "razon": "rol_sin_contrato"}
+
+
 class ActorValidator:
     def __init__(self, *, repository: PostgresRepository | None = None, config_path: Path | None = None,
                  registry_path: Path | None = None, adapter: ApifyAdapter | None = None):
@@ -132,7 +198,8 @@ class ActorValidator:
         p = self.config["presupuesto"]
         v = self.config["validacion_actores"]
         spend = self._spend()
-        phase_spend = self.repository.phase_spend("3b")
+        phase = p.get("fase_actual", "3c")
+        phase_spend = self.repository.phase_spend(phase)
         estimate_remaining = float(quote["estimated_clp"]) * 1.5 * runs_remaining
         per_actor_cap = float(v["cap_por_actor_clp"])
         phase_cap = float(p["tope_fase_actual_clp"])
@@ -142,7 +209,7 @@ class ActorValidator:
         if spend["global_clp"] + estimate_remaining > global_cap:
             raise BudgetStop("validacion_pendiente_presupuesto: excede tope global v1")
         if phase_spend + estimate_remaining > phase_cap:
-            raise BudgetStop("validacion_pendiente_presupuesto: excede tope de fase 3b")
+            raise BudgetStop(f"validacion_pendiente_presupuesto: excede tope de fase {phase}")
         if estimate_remaining > float(p["tope_barrida_clp"]):
             raise BudgetStop("validacion_pendiente_presupuesto: excede tope por barrida")
         # Al 80% se detiene la fase incluso antes de empezar una prueba nueva.
@@ -151,12 +218,13 @@ class ActorValidator:
 
     def validate(self, actor_key: str, query: str, *, attempt_start: int = 1,
                  max_items: int = 5, runs: int = 2, target_urls: list[str] | None = None,
-                 max_reviews_per_product: int = 5) -> dict[str, Any]:
+                 max_reviews_per_product: int = 5, fase: str | None = None) -> dict[str, Any]:
         actor = next((a for a in self.registry["actores"] if a["clave"] == actor_key), None)
         if actor is None:
             raise ValueError(f"Actor no registrado: {actor_key}")
         if actor.get("validado") is True:
             raise ValueError("Actor ya está validado; use el gate normal y no repita prueba pagada")
+        phase = fase or self.config["presupuesto"].get("fase_actual", "3c")
         free_half_results = actor["actor_id"] == "lergassy/mercadolibre-products-scraper" and os.environ.get("APIFY_PRICING_TIER", "FREE").upper() == "FREE"
         if actor["rol"] == "resenas":
             run_item_limit = max_reviews_per_product * max_items
@@ -178,28 +246,33 @@ class ActorValidator:
             fx = quote["fx"]["rate"]
             caps = self.config["validacion_actores"]
             spend = self._spend()["global_clp"]
+            phase_spend = self.repository.phase_spend(phase)
             remaining_actor = float(caps["cap_por_actor_clp"]) - actor_spend
-            remaining_phase = float(self.config["presupuesto"]["tope_fase_actual_clp"]) - spend
+            remaining_phase = float(self.config["presupuesto"]["tope_fase_actual_clp"]) - phase_spend
             remaining_global = float(self.config["presupuesto"]["tope_global_v1_clp"]) - spend
             run_ceiling_clp = min(remaining_actor, remaining_phase, remaining_global,
                                   float(self.config["presupuesto"]["tope_barrida_clp"])) / max(attempt_start + runs - number, 1)
-            max_charge_usd = max(run_ceiling_clp / fx, 0.001)
+            min_provider_cap = float(quote.get("minimal_max_total_charge_usd") or 0)
+            provider_ceiling_usd = run_ceiling_clp / fx
+            if min_provider_cap > provider_ceiling_usd:
+                raise BudgetStop("validacion_pendiente_presupuesto: el mínimo maxTotalChargeUsd del actor excede el margen reservado")
+            max_charge_usd = max(min_provider_cap, min(provider_ceiling_usd, float(quote["estimated_event_usd"]) * 1.5))
             estimate_clp = float(quote["estimated_clp"])
             validation_id = self.repository.record_validation_pending(
                 actor_id=actor["actor_id"], attempt=number, quote=quote,
-                estimated_clp=estimate_clp, fase="3b")
+                estimated_clp=estimate_clp, fase=phase)
             try:
                 result = self.adapter.run(actor["actor_id"], data, max_items=run_item_limit,
                                           max_total_charge_usd=max_charge_usd)
             except Exception as exc:
                 self.repository.finish_validation(validation_id, state="fallida", actual_clp=None,
-                                                   run_id=None, contract={"fase": "3b", "run_error": type(exc).__name__},
+                                                   run_id=None, contract={"fase": phase, "run_error": type(exc).__name__},
                                                    reason=f"run no conciliado automáticamente: {type(exc).__name__}")
                 raise
             if result.get("actual_cost_usd") is None:
                 self.repository.finish_validation(validation_id, state="fallida", actual_clp=None,
                                                    run_id=result.get("run_id"),
-                                                   contract={"fase": "3b", "costo_real_no_disponible": True},
+                                                   contract={"fase": phase, "costo_real_no_disponible": True},
                                                    reason="Apify no devolvió costo real; pausar antes de cualquier otro actor")
                 raise RuntimeError("Costo real del run no disponible; no se inicia otro run")
             actual_clp = round(float(result["actual_cost_usd"]) * fx, 2)
@@ -207,14 +280,14 @@ class ActorValidator:
             if estimate_clp > 0 and actual_clp > estimate_clp * 1.5:
                 self.repository.finish_validation(validation_id, state="fallida", actual_clp=actual_clp,
                                                    run_id=result.get("run_id"),
-                                                   contract={"fase": "3b", "estimado_clp": estimate_clp,
+                                                   contract={"fase": phase, "estimado_clp": estimate_clp,
                                                              "real_clp": actual_clp, "tope_50pct_excedido": True},
                                                    reason="costo real excedió el estimado en más del 50%")
                 raise BudgetStop("Costo real excedió el estimado en más de 50%; fase pausada")
             rows = result.get("items") or []
             collected.extend(rows)
-            contract = (evaluate_review_contract(rows) if actor["rol"] == "resenas"
-                        else _latest_contract(rows[:max_items], actor["plataforma"]))
+            contract = evaluate_actor_contract(rows[:max_items], actor=actor, input_data=data)
+            contract["top_level_schema"] = contract.get("fields_union", [])
             schemas.append(contract["top_level_schema"])
             report = {"attempt": number, "run_id": result["run_id"], "dataset_id": result.get("dataset_id"),
                       "status": result["status"], "items": len(rows), "estimated_clp": estimate_clp,
@@ -229,7 +302,7 @@ class ActorValidator:
             self.repository.finish_validation(validation_id,
                 state="ejecutada" if result["status"] in {"succeeded", "success"} else "fallida",
                 actual_clp=actual_clp, run_id=result.get("run_id"),
-                contract={"fase": "3b", "resultado": contract, "estimado_clp": estimate_clp,
+                contract={"fase": phase, "resultado": contract, "estimado_clp": estimate_clp,
                           "real_clp": actual_clp, "actor_version": result.get("actor_version"),
                           "override_usuario_aprobado": False},
                 reason=None if result["status"] in {"succeeded", "success"} else "actor_status_no_succeeded")
@@ -237,9 +310,14 @@ class ActorValidator:
                 break
 
         stability = len(schemas) == runs and all(schema == schemas[0] for schema in schemas[1:])
-        contract = (evaluate_review_contract(collected) if actor["rol"] == "resenas"
-                    else _latest_contract(collected[:max_items], actor["plataforma"]))
-        passed = len(run_reports) == runs and all(r["status"] in {"succeeded", "success"} and r["items"] >= 5 and r["contract"]["contract_pasa"] for r in run_reports) and stability
+        contract = evaluate_actor_contract(collected[:max_items], actor=actor, input_data=data)
+        min_rows_per_run = 1 if actor["rol"] == "trends" else max_items
+        passed = len(run_reports) == runs and all(
+            r["status"] in {"succeeded", "success"}
+            and r["items"] >= min_rows_per_run
+            and r["contract"]["contract_pasa"]
+            for r in run_reports
+        ) and stability
         result = {"actor_id": actor["actor_id"], "clave": actor_key, "validado": passed,
                   "contrato_pasa": passed, "schema_estable_entre_corridas": stability,
                   "pruebas": run_reports, "contrato_agregado": contract,

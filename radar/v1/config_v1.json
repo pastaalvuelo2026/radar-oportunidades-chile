@@ -109,8 +109,8 @@
       "shortlist": 1000,
       "validacion": 1500
     },
-    "fase_actual": "3b",
-    "tope_fase_actual_clp": 2000,
+    "fase_actual": "3c",
+    "tope_fase_actual_clp": 1500,
     "topes_fase_clp": {
       "3b": 2000,
       "3c": 1500,
@@ -121,7 +121,7 @@
     "pausar_si_costo_real_vs_estimado_pct": 50,
     "control_activo": true,
     "margen_estimacion": 0.5,
-    "nota": "El límite global y los topes de fase son acumulativos; no ejecutar si se supera cualquiera."
+    "nota": "El límite global y los topes de fase son acumulativos; no ejecutar si se supera cualquiera. En Fase 3c detenerse al llegar a CLP 1.200 reales."
   },
   "reuse_windows_dias": {
     "listing_estructura": 7,
