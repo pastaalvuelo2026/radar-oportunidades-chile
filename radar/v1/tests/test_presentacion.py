@@ -119,13 +119,26 @@ class PresentationTests(unittest.TestCase):
         workbook=build_workbook_data(concept_rows=[{"concepto_id":"c"}], publication_rows=[],
             detail_rows=[["Campo","Valor"]], barrida_rows=[], budget={"mes":"2026-12"})
         self.assertEqual(len(workbook),6)
-        self.assertIn("v1 · Conceptos",workbook)
+        self.assertEqual(set(workbook), {
+            "v1 · Conceptos", "v1 · Publicaciones", "v1 · Detalle concepto",
+            "v1 · Mis barridas", "v1 · Presupuesto", "v1 · Cómo leer esto",
+        })
         glossary=workbook["v1 · Cómo leer esto"]
         self.assertGreater(len(glossary),1)
         self.assertEqual(glossary[0][0],"Campo")
         self.assertEqual(workbook["v1 · Presupuesto"][0], ["Presupuesto Radar v1","Valor"])
         self.assertEqual(workbook["v1 · Conceptos"][0], ["concepto_id"])
         self.assertEqual(workbook["v1 · Publicaciones"], [["Sin datos"]])
+
+    def test_workbook_tables_keep_expected_identity_and_relevance_columns(self):
+        workbook=build_workbook_data(
+            concept_rows=[{"concepto_id":"c", "N_efectivo":2, "cobertura_muestra":"40%", "score":None}],
+            publication_rows=[{"item_id":"MLC1", "relevante_automatico":True,
+                               "enriquecida_d6":False, "vendidos_texto_alcance":"desconocido"}],
+            detail_rows=[["Campo","Valor"]], barrida_rows=[], budget={})
+        self.assertEqual(workbook["v1 · Conceptos"][0], ["concepto_id", "N_efectivo", "cobertura_muestra", "score"])
+        self.assertEqual(workbook["v1 · Publicaciones"][0], [
+            "item_id", "relevante_automatico", "enriquecida_d6", "vendidos_texto_alcance"])
 
 
 if __name__ == "__main__":
