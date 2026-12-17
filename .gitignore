@@ -3,3 +3,4 @@ __pycache__/
 data/
 exportados/
 .env
+radar/v1/runs/
