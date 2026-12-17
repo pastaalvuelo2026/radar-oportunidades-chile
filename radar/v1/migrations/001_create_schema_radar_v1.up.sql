@@ -58,7 +58,7 @@ CREATE TABLE IF NOT EXISTS radar_v1.investigacion_conceptos (
 );
 
 COMMENT ON TABLE radar_v1.investigacion_conceptos IS 'Relación N:M; una pregunta amplia puede resolver varios conceptos y distintas preguntas pueden reutilizar uno.';
-COMMENT ON COLUMN radar_v1.investigacion_conceptos.confianza_vinculo IS 'Confianza de que la consulta o URL se resolvió al concepto; no es confianza comercial.';
+COMMENT ON COLUMN radar_v1.investigacion_conceptos.confianza_vinculo IS 'Confianza de que la consulta o URL se resolvió al concepto; el default 1 aplica solo a coincidencia exacta o confirmada. En similitud parcial el código debe pasar un valor explícito menor que 1.';
 
 CREATE TABLE IF NOT EXISTS radar_v1.snapshots (
     snapshot_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -78,7 +78,6 @@ CREATE TABLE IF NOT EXISTS radar_v1.snapshots (
     CONSTRAINT snapshots_investigacion_concepto_fk
         FOREIGN KEY (investigacion_id, concepto_id)
         REFERENCES radar_v1.investigacion_conceptos(investigacion_id, concepto_id) ON DELETE CASCADE,
-    CONSTRAINT snapshots_id_concepto_key UNIQUE (snapshot_id, concepto_id),
     CONSTRAINT snapshots_id_investigacion_concepto_key UNIQUE (snapshot_id, investigacion_id, concepto_id),
     CONSTRAINT snapshots_ventana_check CHECK (
         ventana_inicio IS NULL OR ventana_fin IS NULL OR ventana_inicio <= ventana_fin
