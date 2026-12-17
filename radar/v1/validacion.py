@@ -34,8 +34,8 @@ def actor_input(actor_id: str, query: str, *, max_items: int = 5,
         return {"search_terms": [query], "max_items": max_items}
     if actor_id == "hyperbach/mercadolibre-reviews-scraper":
         urls = target_urls or []
-        if len(urls) < 5 or any(not _url_is_local(url, "mercadolibre_cl") for url in urls):
-            raise ValueError("Hyperbach requiere al menos 5 URLs de publicaciones de Mercado Libre Chile")
+        if not urls or any(not _url_is_local(url, "mercadolibre_cl") for url in urls):
+            raise ValueError("Hyperbach requiere al menos una URL de Mercado Libre Chile")
         if max_reviews_per_product < 1 or max_reviews_per_product * len(urls) > 90:
             raise ValueError("El máximo de reseñas supera el límite controlado de 90")
         # Hyperbach emits a product outcome row as well as individual reviews.

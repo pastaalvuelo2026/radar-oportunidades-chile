@@ -32,6 +32,19 @@ class PostgresRepository:
         self.database_url = database_url
         self.connection_factory = connection_factory
 
+    def record_apify_input(self, key: str, actor_input: dict, requested: int) -> None:
+        """Commit independiente antes del POST; un fallo posterior no lo revierte."""
+        with self._connection() as conn, conn.cursor() as cur:
+            cur.execute("UPDATE radar_v1.ejecuciones_v1 SET apify_input = %s::jsonb, resultados_solicitados = %s WHERE idempotency_key = %s RETURNING ejecucion_id", (_json(actor_input), requested, key))
+            if cur.fetchone() is None:
+                raise PersistenceError("No existe reserva para registrar input Apify")
+
+    def record_apify_response(self, key: str, response: dict, obtained: int) -> None:
+        with self._connection() as conn, conn.cursor() as cur:
+            cur.execute("UPDATE radar_v1.ejecuciones_v1 SET apify_response = %s::jsonb, resultados_obtenidos = %s WHERE idempotency_key = %s RETURNING ejecucion_id", (_json(response), obtained, key))
+            if cur.fetchone() is None:
+                raise PersistenceError("No existe reserva para registrar respuesta Apify")
+
     @contextmanager
     def _connection(self) -> Iterator[Any]:
         url = self.database_url or os.environ.get("RADAR_V1_DATABASE_URL") or os.environ.get("DATABASE_URL")
