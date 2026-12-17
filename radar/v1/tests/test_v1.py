@@ -71,6 +71,12 @@ class CascadeTests(unittest.TestCase):
         self.assertEqual(result.status, "ok")
         self.assertEqual(len(reservations), 1)
         self.assertIn("idempotency_key", runner.call_args.kwargs["run_metadata"])
+        bad_contract = actor_registry(validated=True)
+        bad_contract["actores"][0]["contrato_pasa"] = False
+        blocked_runner = Mock()
+        blocked = run_platform_search("mercadolibre_cl", "x", registry=bad_contract, runner=blocked_runner)
+        self.assertEqual(blocked.status, "bloqueado")
+        blocked_runner.assert_not_called()
 
     def test_fallback_only_on_usable_error_conditions(self):
         self.assertEqual(fallback_reason({"status": "blocked", "items": []}), "blocked")
@@ -84,15 +90,45 @@ class CascadeTests(unittest.TestCase):
         self.assertEqual(reconcile_runs([])["accion"], "crear")
         self.assertEqual(reconcile_runs([{"run_id": "1"}])["accion"], "reutilizar")
         self.assertEqual(reconcile_runs([{"run_id": "1"}, {"run_id": "2"}])["estado"], "run_ambiguo_pendiente")
+        registry = actor_registry()
+        runner = Mock(return_value={"status": "succeeded", "run_id": "new", "items": [{"itemId": "MLC1"}]})
+        created = run_platform_search("mercadolibre_cl", "x", registry=registry, runner=runner, run_lookup=lambda *_: [])
+        self.assertEqual(created.status, "ok")
+        runner.reset_mock()
+        reused = run_platform_search(
+            "mercadolibre_cl", "x", registry=registry, runner=runner,
+            run_lookup=lambda *_: [{"run_id": "existing", "items": [{"itemId": "MLC2"}]}],
+        )
+        self.assertEqual(reused.status, "ok")
+        self.assertEqual(reused.items[0]["itemId"], "MLC2")
+        runner.assert_not_called()
+        paused = run_platform_search(
+            "mercadolibre_cl", "x", registry=registry, runner=runner,
+            run_lookup=lambda *_: [{"run_id": "1"}, {"run_id": "2"}],
+            reserve_run=lambda *_: {"created": True},
+        )
+        self.assertEqual(paused.status, "run_ambiguo_pendiente")
+        runner.assert_not_called()
 
     def test_duplicate_reservation_never_calls_runner(self):
-        runner = Mock()
-        result = run_platform_search(
-            "mercadolibre_cl", "x", registry=actor_registry(), runner=runner, parametros_hash="p", window="w",
-            reserve_run=lambda *_: {"created": False, "estado": "en_curso"},
-        )
-        self.assertEqual(result.status, "idempotency_duplicate")
-        runner.assert_not_called()
+        runner = Mock(return_value={"status": "succeeded", "run_id": "r1", "items": [{"itemId": "MLC1"}]})
+        reserved = set()
+        def reserve(_actor, _params, key):
+            if key in reserved:
+                return {"created": False, "estado": "en_curso"}
+            reserved.add(key)
+            return {"created": True}
+        first = run_platform_search("mercadolibre_cl", "x", registry=actor_registry(), runner=runner,
+                                    parametros_hash="p", window="w", reserve_run=reserve)
+        self.assertEqual(first.status, "ok")
+        duplicate = run_platform_search("mercadolibre_cl", "x", registry=actor_registry(), runner=runner,
+                                        parametros_hash="p", window="w", reserve_run=reserve)
+        self.assertEqual(duplicate.status, "idempotency_duplicate")
+        self.assertEqual(runner.call_count, 1)
+        new_window = run_platform_search("mercadolibre_cl", "x", registry=actor_registry(), runner=runner,
+                                         parametros_hash="p", window="w2", reserve_run=reserve)
+        self.assertEqual(new_window.status, "ok")
+        self.assertEqual(runner.call_count, 2)
 
     def test_enrichment_targets_only_finalist_ids_and_respects_gate(self):
         registry = {"version": "v1", "actores": [{
@@ -209,6 +245,15 @@ class OrchestratorTests(unittest.TestCase):
         self.assertEqual(result["estado"], "detenida_presupuesto")
         runner.assert_not_called()
 
+    def test_new_query_creates_pending_mapping_concept(self):
+        repo = MemoryRepository()
+        orchestrator = ResearchOrchestrator(repo, registry=actor_registry(), config=json.loads((ROOT / "config_v1.json").read_text()))
+        result = orchestrator.run("rascador de verduras", kind="tracking", platforms=["mercadolibre_cl"],
+                                  now=datetime(2025, 2, 15, tzinfo=timezone.utc))
+        self.assertEqual(result["estado"], "detenida_presupuesto")
+        created = next(c for c in repo.concepts if c["nombre_normalizado"] == "rascador de verduras")
+        self.assertEqual(created["estado"], "pendiente_mapeo")
+
     def test_orchestrator_search_then_enriches_selected_listing_with_budgeted_quote(self):
         repo = MemoryRepository()
         registry = actor_registry()
@@ -281,8 +326,10 @@ class PersistenceTests(unittest.TestCase):
         repo = PostgresRepository(database_url="postgresql://mock", connection_factory=lambda _: conn)
         reservation = repo.reserve_execution(snapshot_id="snapshot-1", investigation_id="i1", actor_id="example/search", actor_version="v1", parametros_hash="ph", key="k")
         duplicate = repo.reserve_execution(snapshot_id="snapshot-1", investigation_id="i1", actor_id="example/search", actor_version="v1", parametros_hash="ph", key="k")
+        new_key = repo.reserve_execution(snapshot_id="snapshot-1", investigation_id="i1", actor_id="example/search", actor_version="v1", parametros_hash="ph", key="k-new")
         self.assertTrue(reservation["created"])
         self.assertFalse(duplicate["created"])
+        self.assertTrue(new_key["created"])
         obs = json.loads((ROOT / "fixtures/marketplace_sample.json").read_text())["items"][0]["observaciones"][0]
         obs["actor_id"] = "example/search"
         obs["actor_version"] = "v1"
@@ -299,7 +346,7 @@ class PersistenceTests(unittest.TestCase):
         self.assertEqual(raw_insert[0], "snapshot-1")
         self.assertEqual(observation_insert[3], "raw-1")
         self.assertEqual(result["observaciones"], 1)
-        self.assertEqual(conn.commits, 3)  # reservas (incluida la consulta duplicada) y captura
+        self.assertEqual(conn.commits, 4)  # dos reservas, consulta duplicada y captura
         self.assertTrue(conn.closed)
 
 
