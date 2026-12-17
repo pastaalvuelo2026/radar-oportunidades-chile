@@ -299,3 +299,54 @@ def platform_views(platform_decisions: dict[str, dict]) -> dict[str, Any]:
     return {"por_plataforma": platform_decisions,
             "corroboracion": "no_comparable_en_v1",
             "nota": "No se fusionan veredictos: ML y Falabella no aportan métricas equivalentes de demanda."}
+
+
+def assess_review_sample(
+    listings: Iterable[dict[str, Any]],
+    actor_review_rows: Iterable[dict[str, Any]],
+    review_observations: Iterable[dict[str, Any]],
+    *,
+    platform: str,
+    canonical_concept: str,
+    requested: int,
+    today: date | None = None,
+    minimum_effective: int = 40,
+    minimum_window_coverage: float = 0.3,
+    stable_thresholds: dict[str, Any] | None = None,
+    emergent_thresholds: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Pipeline reusable de extracción -> cobertura -> recencia -> veredicto.
+
+    El resultado separa publicaciones relevantes de positivas; la cobertura
+    solo incluye estados COMPLETE/no_reviews emitidos por el actor.
+    """
+    listing_rows = list(listings)
+    actor_rows = list(actor_review_rows)
+    review_rows = list(review_observations)
+    listing_ids = [
+        local_id for row in listing_rows
+        if (local_id := _local_id(row, platform)) is not None
+    ]
+    complete_ids = verified_review_outcome_listing_ids(actor_rows, listing_ids)
+    sample = analyze_sample(
+        listing_rows, platform=platform, canonical_concept=canonical_concept,
+        requested=requested, review_observations=review_rows,
+        review_outcome_listing_ids=complete_ids, today=today,
+        minimum_review_sample=minimum_effective,
+    )
+    complete_reviews = []
+    for observation in review_rows:
+        _, _, item_id, _ = _review_fields(observation)
+        if item_id in complete_ids:
+            complete_reviews.append(observation)
+    coverage = sample["cobertura_muestra"]
+    recency = recency_index(
+        complete_reviews, today=today,
+        current_window_coverage=coverage,
+        previous_window_coverage=coverage,
+        minimum_coverage=minimum_window_coverage,
+    )
+    decision = decide_sample(sample, recency, stable=stable_thresholds,
+                             emergent=emergent_thresholds)
+    return {"muestra": sample, "indice_recencia_muestra": recency,
+            "decision": decision, "complete_review_listing_ids": sorted(complete_ids)}

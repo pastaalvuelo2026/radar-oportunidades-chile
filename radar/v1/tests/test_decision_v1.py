@@ -1,7 +1,7 @@
 from datetime import date, timedelta
 import unittest
 
-from radar.v1.decision_v1 import (analyze_sample, decide_sample, platform_views, recency_index,
+from radar.v1.decision_v1 import (analyze_sample, assess_review_sample, decide_sample, platform_views, recency_index,
                                    verified_review_outcome_listing_ids)
 
 
@@ -37,6 +37,16 @@ class SampleDecisionTests(unittest.TestCase):
         self.assertEqual(data["n_unicos"], 51)
         self.assertEqual(data["n_relevantes"], 50)
         self.assertEqual(data["n_efectivo_resenas"], 42)
+
+    def test_integrated_assessment_builds_sample_recency_and_verdict(self):
+        rows = listings(50)
+        product_outcomes = [{"record_type": "product", "product_id": f"MLC{i}",
+                             "status": "no_reviews"} for i in range(40)]
+        bundle = assess_review_sample(rows, product_outcomes, [], platform="mercadolibre_cl",
+            canonical_concept="comedero lento para perros", requested=50, today=TODAY)
+        self.assertEqual(bundle["muestra"]["n_efectivo_resenas"], 40)
+        self.assertEqual(bundle["indice_recencia_muestra"]["estado"], "sin_actividad_observable")
+        self.assertEqual(bundle["decision"]["veredicto"], "NO_CUMPLE")
 
     def test_catalog_reviews_never_count_toward_demand_or_recency(self):
         obs = [review(f"r{i}", f"MLC{i}", i, scope="catalogo", confidence=0.95) for i in range(15)]
