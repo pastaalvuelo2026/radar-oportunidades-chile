@@ -28,7 +28,9 @@ Para búsqueda de marketplace usa un actor principal por plataforma. Otros actor
 
 ## 4. Resolución de consulta y concepto
 
-Registra la pregunta o URL original en `investigaciones`. Resuelve una URL a su plataforma, sitio e ID local. Match exacto de nombre normalizado o alias conocido reutiliza `concepto_id`; una similitud ambigua requiere confirmación; una consulta nueva crea concepto pendiente. Una investigación amplia puede vincular varios conceptos.
+Registra la pregunta o URL original en `investigaciones`. Resuelve una URL a su plataforma, sitio e ID local. Match exacto de nombre normalizado o alias conocido reutiliza `concepto_id`; una similitud ambigua requiere confirmación; una consulta nueva crea concepto pendiente. Una investigación amplia puede vincular varios conceptos. En `investigacion_conceptos`, `confianza_vinculo=1.0` aplica solo a coincidencia exacta o confirmada; para una similitud parcial el código pasa explícitamente una confianza menor que 1.
+
+La idempotencia de la fila de investigación se maneja en la aplicación: antes de crear una nueva fila, consultar explícitamente `input_hash` con la clave calculada. `input_hash` es nullable y no tiene restricción `UNIQUE` en v1; si se requiere unicidad en base de datos, debe agregarse en una migración posterior aprobada.
 
 Consulta Neon antes de pagar. Una pregunta informativa puede reutilizar capturas dentro de ventana; tracking y crecimiento requieren captura nueva. Una consulta de crecimiento nunca reutiliza el snapshot como si fuera una observación nueva.
 
