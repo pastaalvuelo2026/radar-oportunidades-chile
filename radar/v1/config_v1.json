@@ -70,10 +70,22 @@
   "calibracion_ventas": "sin_calibrar_v1",
   "estimacion_ventas": "no_disponible_v1",
   "sample_sizes": {
-    "descubrimiento": {"solicitados": 20, "minimo_efectivo": 15},
-    "shortlist": {"solicitados": 40, "minimo_efectivo": 30},
-    "validacion": {"solicitados": 50, "minimo_efectivo": 40},
-    "tracking": {"solicitados": 50, "minimo_delta": 40}
+    "descubrimiento": {
+      "solicitados": 20,
+      "minimo_efectivo": 15
+    },
+    "shortlist": {
+      "solicitados": 40,
+      "minimo_efectivo": 30
+    },
+    "validacion": {
+      "solicitados": 50,
+      "minimo_efectivo": 40
+    },
+    "tracking": {
+      "solicitados": 50,
+      "minimo_delta": 40
+    }
   },
   "indice_recencia_muestra": {
     "ventana_actual_dias": 30,
@@ -102,8 +114,18 @@
     "alcance_veredicto": "solo_muestra_observada"
   },
   "taxonomia_veredictos_v1": {
-    "no_cumple": ["demanda_debil_en_muestra", "muestra_concentrada", "actividad_declinante_en_muestra"],
-    "indeterminado": ["sin_datos", "muestra_insuficiente_efectiva", "sin_fechas_resenas", "cobertura_insuficiente", "sin_catalogo_observable"],
+    "no_cumple": [
+      "demanda_debil_en_muestra",
+      "muestra_concentrada",
+      "actividad_declinante_en_muestra"
+    ],
+    "indeterminado": [
+      "sin_datos",
+      "muestra_insuficiente_efectiva",
+      "sin_fechas_resenas",
+      "cobertura_insuficiente",
+      "sin_catalogo_observable"
+    ],
     "no_fusionar_veredictos_entre_plataformas": true
   },
   "percentil_25_calibracion_v2_pendiente": true,
@@ -175,5 +197,22 @@
     "social_signals_are_indirect": true,
     "cross_platform_product_autolink": false,
     "pilot_data_migration": false
+  },
+  "fase_actual": "3d",
+  "hyperbach": {
+    "max_reviews_por_publicacion": 50,
+    "timeout_segundos": 300,
+    "limite_real_actor": "pendiente_de_verificacion_en_D4"
+  },
+  "politica_enriquecimiento": {
+    "resenas": {
+      "publicaciones_a_enriquecer": "todas_las_relevantes",
+      "si_presupuesto_no_alcanza": "reportar_pendientes_con_razon",
+      "tope_por_publicacion": 50
+    },
+    "detalle": {
+      "publicaciones_a_enriquecer": "solo_finalistas_top_5",
+      "si_presupuesto_no_alcanza": "reducir_finalistas"
+    }
   }
 }
