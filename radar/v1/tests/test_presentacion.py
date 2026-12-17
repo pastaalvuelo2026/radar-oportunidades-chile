@@ -1,4 +1,5 @@
 import unittest
+from datetime import date
 
 from radar.v1.presentacion import (
     build_barrida_rows,
@@ -46,6 +47,15 @@ class PresentationTests(unittest.TestCase):
         self.assertEqual(rows[1]["vendidos_texto_alcance"], "desconocido")
         self.assertIsNone(rows[0]["seller_id"])
 
+    def test_missing_review_outcome_and_seller_id_are_not_fabricated(self):
+        rows = build_publication_rows([
+            {"itemId": "MLC1", "title": "Comedero lento perro", "seller": "nombre vendedor"},
+        ], concept_id="c", snapshot_id="s", canonical_concept="Comedero lento para perros",
+           review_stats={"MLC1": {"resenas_90d": 0, "estado": "pendiente"}})
+        self.assertIsNone(rows[0]["resenas_recientes_observadas"])
+        self.assertEqual(rows[0]["estado_extraccion_resenas"], "pendiente")
+        self.assertIsNone(rows[0]["seller_id"])
+
     def test_concept_row_preserves_nulls_and_two_relevance_counts(self):
         row = build_concept_row(
             concept={"concepto_id":"c","nombre_canonico":"X","nombre_normalizado":"x"},
@@ -62,6 +72,8 @@ class PresentationTests(unittest.TestCase):
         self.assertIsNone(row["score"])
         self.assertEqual(row["N_relevantes_automatico"],8)
         self.assertEqual(row["N_relevantes_manual"],5)
+        self.assertEqual(row["razon_indice_recencia"], "no_calculable_cobertura_insuficiente")
+        self.assertEqual(row["cobertura_muestra"], "40%")
 
     def test_detail_keeps_direct_indirect_and_score_reason_separate(self):
         rows = build_detail_rows(
@@ -80,6 +92,21 @@ class PresentationTests(unittest.TestCase):
         self.assertEqual(values["RELEVANCIA AUTOMÁTICA"],8)
         self.assertEqual(values["RELEVANCIA MANUAL"],5)
 
+    def test_detail_flags_stale_price_stock_and_formats_window_coverage(self):
+        rows = build_detail_rows(
+            concept={"nombre_canonico": "X"}, snapshot={"fecha_captura": "2026-12-01", "snapshot_id": "s"},
+            investigation={"consulta_original": "q"}, decision={"veredicto_texto": "INDETERMINADO"},
+            sample={"n_efectivo_resenas": 2, "n_relevantes": 5, "cobertura_muestra": .4},
+            recency={"indice_recencia_muestra": None, "razon": "no_calculable_cobertura_insuficiente",
+                     "cobertura_actual": .2, "cobertura_previa": .2},
+            review_counts={}, offer={}, score={"score_display": None}, pending=[], disclaimer="Muestra.",
+            now=date(2026, 12, 17))
+        values={row[0]:row[1] for row in rows[1:]}
+        self.assertEqual(values["COBERTURA VENTANA ACTUAL"], "20%")
+        self.assertEqual(values["COBERTURA VENTANA PREVIA"], "20%")
+        self.assertIn("vencidos", values["VIGENCIA"])
+        self.assertEqual(values["RAZÓN ÍNDICE RECENCIA"], "no_calculable_cobertura_insuficiente")
+
     def test_barridas_deduplicates_investigation_to_latest_snapshot(self):
         rows = build_barrida_rows([
             {"investigacion_id":"i","snapshot_id":"old","fecha_captura":"2026-01-01","estado":"ok"},
@@ -97,6 +124,8 @@ class PresentationTests(unittest.TestCase):
         self.assertGreater(len(glossary),1)
         self.assertEqual(glossary[0][0],"Campo")
         self.assertEqual(workbook["v1 · Presupuesto"][0], ["Presupuesto Radar v1","Valor"])
+        self.assertEqual(workbook["v1 · Conceptos"][0], ["concepto_id"])
+        self.assertEqual(workbook["v1 · Publicaciones"], [["Sin datos"]])
 
 
 if __name__ == "__main__":

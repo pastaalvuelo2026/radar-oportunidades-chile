@@ -4,7 +4,7 @@ const { publishV1, cellValue } = require("../drive_v1.js");
 async function main() {
   const requests = [];
   const data = {
-    "v1 · Conceptos": [["concepto_id"], ["c1"]],
+    "v1 · Conceptos": [["concepto_id", "score"], ["c1", null]],
     "v1 · Publicaciones": [["item_id"]],
     "v1 · Detalle concepto": [["Campo", "Valor"]],
     "v1 · Mis barridas": [["investigacion_id"]],
@@ -23,6 +23,8 @@ async function main() {
   assert(requests.some((request) => request.updateSheetProperties));
   assert.equal(requests.filter((request) => request.addSheet).length, 5);
   assert(requests.some((request) => request.updateCells));
+  const values = requests.find((request) => request.updateCells)?.updateCells.rows;
+  assert.equal(values[1].values[1].userEnteredValue.stringValue, "—");
   assert.deepEqual(cellValue(true), { boolValue: true });
 }
 

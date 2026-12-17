@@ -7,6 +7,7 @@ escribe en Neon. Las escrituras a Sheets se realizan mediante ``drive_v1.js``.
 from __future__ import annotations
 
 import json
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -81,7 +82,11 @@ def build_publication_rows(listings: Iterable[dict[str, Any]], *, concept_id: st
         sold = row.get("soldQuantity", row.get("vendidos_texto"))
         # El payload disponible no permite verificar el alcance vendedor/listing.
         sold_scope = "desconocido" if sold not in (None, "") else "—"
-        seller = row.get("seller_id") or row.get("sellerId") or row.get("seller")
+        # A display name in ``seller`` is not a seller identifier.
+        seller = row.get("seller_id") or row.get("sellerId")
+        review_count = stats.get("resenas_90d")
+        if stats.get("estado", "pendiente") == "pendiente":
+            review_count = None
         rows.append({
             "concepto_id": concept_id,
             "snapshot_id": snapshot_id,
@@ -101,7 +106,7 @@ def build_publication_rows(listings: Iterable[dict[str, Any]], *, concept_id: st
             "confianza_heuristica": confidence,
             "relevante_automatico": confidence >= 0.67,
             "enriquecida_d6": item_id in selected_for_d6,
-            "resenas_recientes_observadas": stats.get("resenas_90d"),
+            "resenas_recientes_observadas": review_count,
             "estado_extraccion_resenas": stats.get("estado", "pendiente"),
             "url_publicacion": row.get("url"),
         })
@@ -147,10 +152,30 @@ def build_detail_rows(*, concept: dict[str, Any], snapshot: dict[str, Any],
                       investigation: dict[str, Any], decision: dict[str, Any],
                       sample: dict[str, Any], recency: dict[str, Any],
                       review_counts: dict[str, Any], offer: dict[str, Any],
-                      score: dict[str, Any], pending: list[str], disclaimer: str) -> list[list[Any]]:
+                      score: dict[str, Any], pending: list[str], disclaimer: str,
+                      now: date | datetime | None = None) -> list[list[Any]]:
     """Contenido vertical legible para la ficha humana del concepto."""
     recency_value = recency.get("indice_recencia_muestra")
     recency_display = "no calculable" if recency_value is None else recency_value
+    captured = snapshot.get("fecha_captura")
+    captured_date = None
+    if isinstance(captured, datetime):
+        captured_date = captured.date()
+    elif isinstance(captured, date):
+        captured_date = captured
+    elif captured:
+        try:
+            captured_date = datetime.fromisoformat(str(captured).replace("Z", "+00:00")).date()
+        except ValueError:
+            captured_date = None
+    today = now.date() if isinstance(now, datetime) else (now or datetime.now(timezone.utc).date())
+    if captured_date is None:
+        freshness = "Fecha de captura desconocida; vigencia de precio/stock no verificable."
+    else:
+        age_days = max(0, (today - captured_date).days)
+        freshness = (f"⚠ Precio y stock capturados hace {age_days} días; vencidos (>7 días)."
+                     if age_days > 7 else
+                     f"Precio y stock capturados hace {age_days} días; considerar vencidos después de 7 días.")
     return [
         ["Campo", "Valor"],
         ["CONCEPTO", concept.get("nombre_canonico")],
@@ -166,8 +191,8 @@ def build_detail_rows(*, concept: dict[str, Any], snapshot: dict[str, Any],
         ["COBERTURA MUESTRA", f"{sample.get('n_efectivo_resenas')}/{sample.get('n_relevantes')} = {sample.get('cobertura_muestra', 0):.0%}" if sample.get("cobertura_muestra") is not None else "—"],
         ["ÍNDICE RECENCIA", recency_display],
         ["RAZÓN ÍNDICE RECENCIA", recency.get("razon") or recency.get("estado")],
-        ["COBERTURA VENTANA ACTUAL", recency.get("cobertura_actual")],
-        ["COBERTURA VENTANA PREVIA", recency.get("cobertura_previa")],
+        ["COBERTURA VENTANA ACTUAL", f"{recency['cobertura_actual']:.0%}" if recency.get("cobertura_actual") is not None else "—"],
+        ["COBERTURA VENTANA PREVIA", f"{recency['cobertura_previa']:.0%}" if recency.get("cobertura_previa") is not None else "—"],
         ["DEMANDA INDIRECTA · RESEÑAS CATÁLOGO CHILE (NO GATE)", review_counts.get("resenas_catalogo_chile")],
         ["PROPORCIÓN PUBLICACIÓN / CATÁLOGO (DESCRIPTIVA, NO COBERTURA)",
          (f"{review_counts['proporcion_publicacion_catalogo']:.2%}"
@@ -191,7 +216,7 @@ def build_detail_rows(*, concept: dict[str, Any], snapshot: dict[str, Any],
         ["PRÓXIMA ACCIÓN", "Revisar la muestra y programar seguimiento manual en 7 días."],
         ["NOTA", disclaimer],
         ["ALCANCE", "Muestra observada en Mercado Libre Chile; no es una recomendación de compra ni de rentabilidad."],
-        ["VIGENCIA", "Precio y stock son datos de la captura; considerar vencidos después de 7 días."],
+        ["VIGENCIA", freshness],
     ]
 
 
@@ -208,6 +233,11 @@ def build_barrida_rows(rows: Iterable[dict[str, Any]], *, concept_name: str,
     for row in sorted(latest.values(), key=lambda item: str(item.get("iniciada_en") or ""), reverse=True):
         snapshot_id = row.get("snapshot_id")
         decision = snapshot_decisions.get(str(snapshot_id), {})
+        investigation_state = row.get("estado_investigacion") or row.get("estado")
+        snapshot_state = row.get("snapshot_estado")
+        state = investigation_state or snapshot_state
+        if investigation_state and snapshot_state and investigation_state != snapshot_state:
+            state = f"{investigation_state} (snapshot {snapshot_state})"
         result.append({
             "fecha": row.get("fecha_captura") or row.get("iniciada_en"),
             "investigacion_id": row.get("investigacion_id"),
@@ -217,7 +247,7 @@ def build_barrida_rows(rows: Iterable[dict[str, Any]], *, concept_name: str,
             "concepto_principal_id": concept_id,
             "snapshot_id": snapshot_id,
             "veredicto": decision.get("veredicto", row.get("veredicto", "no_recalculado_en_esta_ficha")),
-            "estado": row.get("snapshot_estado") or row.get("estado"),
+            "estado": state,
             "link_ficha_concepto": "v1 · Detalle concepto",
         })
     return result
