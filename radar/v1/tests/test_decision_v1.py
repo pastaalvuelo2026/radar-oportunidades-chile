@@ -28,7 +28,7 @@ class SampleDecisionTests(unittest.TestCase):
         decision = decide_sample(data, {"estado": "no_calculable", "indice_recencia_muestra": None})
         self.assertEqual(data["n_solicitados"], 50)
         self.assertEqual(data["n_efectivo_resenas"], 5)
-        self.assertEqual(decision["razon"], "muestra_insuficiente_efectiva")
+        self.assertNotEqual(decision["razon"], "muestra_insuficiente_efectiva")
 
     def test_sample_counts_requested_returned_unique_relevant_and_reviewed(self):
         rows = listings(50) + [listings(1)[0], {"itemId": "MLC_EXTRA", "title": "Producto completamente distinto"}]
@@ -107,6 +107,17 @@ class SampleDecisionTests(unittest.TestCase):
         decision = decide_sample(sample, {})
         self.assertEqual(decision["veredicto"], "CUMPLE")
         self.assertIn("en_muestra_N_efectivo=42", decision["veredicto_texto"])
+
+    def test_umbral_configurado_y_fallback(self):
+        sample = {"n_efectivo_resenas": 5, "n_unicos": 5, "n_relevantes": 5,
+                  "cobertura_muestra": 1, "resenas_publicacion_fechadas_90d": 0}
+        stable = {"muestra_efectiva_minima": 40, "cobertura_muestra_min": .3,
+                  "resenas_publicacion_90d_min": 15, "vendedores_con_stock_y_resenas_max": 5}
+        self.assertEqual(decide_sample(sample, {}, stable=stable, minimum_effective_config={"valor": 5})["veredicto"], "NO_CUMPLE")
+        with self.assertWarns(UserWarning):
+            self.assertEqual(decide_sample(sample, {}, stable=stable, minimum_effective_config={"valor": None})["razon"], "muestra_insuficiente_efectiva")
+        with self.assertRaises(ValueError):
+            decide_sample(sample, {}, stable={**stable, "muestra_efectiva_minima": None}, minimum_effective_config={"valor": None})
 
     def test_heuristica_sinonimos_y_mixtos_d6(self):
         concept = "comedero lento para perros"

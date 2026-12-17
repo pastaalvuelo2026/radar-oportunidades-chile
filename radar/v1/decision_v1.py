@@ -8,6 +8,9 @@ de catálogo, porque no son un denominador de cobertura ni evidencia de Chile.
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
+import json
+from pathlib import Path
+import warnings
 from typing import Any, Iterable
 
 from .captura import _confidence
@@ -239,12 +242,24 @@ def decide_sample(
     *,
     stable: dict[str, Any] | None = None,
     emergent: dict[str, Any] | None = None,
+    minimum_effective_config: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Aplica gates provisionales y solo emite conclusión sobre la muestra."""
     stable = stable or {"muestra_efectiva_minima": 40, "resenas_publicacion_90d_min": 15,
                         "vendedores_con_stock_y_resenas_max": 5, "cobertura_muestra_min": 0.3}
     emergent = emergent or {"muestra_efectiva_minima": 40, "resenas_publicacion_90d_min": 10,
                             "indice_recencia_muestra_min": 1.5}
+    if minimum_effective_config is None:
+        minimum_effective_config = json.loads(Path(__file__).with_name("config_v1.json").read_text(encoding="utf-8")).get("n_efectivo_minimo", {})
+    threshold = minimum_effective_config.get("valor")
+    if threshold is None:
+        threshold = stable.get("muestra_efectiva_minima")
+        if threshold is None:
+            raise ValueError("Falta n_efectivo_minimo.valor y el umbral legacy")
+        warnings.warn("n_efectivo_minimo no calibrado; se usa umbral legacy", UserWarning, stacklevel=2)
+    if isinstance(threshold, bool) or int(threshold) < 1:
+        raise ValueError("n_efectivo_minimo debe ser entero positivo")
+    threshold = int(threshold)
     n = int(sample.get("n_efectivo_resenas", 0))
     rel_n = int(sample.get("n_unicos", 0))
     relevant = int(sample.get("n_relevantes", 0))
@@ -258,9 +273,9 @@ def decide_sample(
               "relevancia": relevance, "cobertura_muestra": coverage,
               "resenas_publicacion_90d": reviews, "vendedores_con_stock_y_resenas": sellers,
               "alcance_veredicto": "solo_muestra_observada", "calibracion": "provisional_v1"}
-    if n < int(stable["muestra_efectiva_minima"]):
+    if n < threshold:
         return prefix | {"veredicto": "INDETERMINADO", "razon": "muestra_insuficiente_efectiva",
-                         "veredicto_texto": f"INDETERMINADO · muestra_insuficiente · N_efectivo={n} < {stable['muestra_efectiva_minima']}"}
+                         "veredicto_texto": f"INDETERMINADO · muestra_insuficiente · N_efectivo={n} < {threshold}"}
     if coverage is None or float(coverage) < float(stable["cobertura_muestra_min"]):
         return prefix | {"veredicto": "INDETERMINADO", "razon": "cobertura_insuficiente",
                          "veredicto_texto": f"INDETERMINADO · cobertura_insuficiente · cobertura={coverage}"}
@@ -322,6 +337,14 @@ def assess_review_sample(
     """
     listing_rows = list(listings)
     actor_rows = list(actor_review_rows)
+    configured = json.loads(Path(__file__).with_name("config_v1.json").read_text(encoding="utf-8")).get("n_efectivo_minimo", {})
+    if configured.get("valor") is not None:
+        minimum_effective = int(configured["valor"])
+    elif stable_thresholds and stable_thresholds.get("muestra_efectiva_minima") is not None:
+        warnings.warn("n_efectivo_minimo no calibrado; se usa umbral legacy", UserWarning, stacklevel=2)
+        minimum_effective = int(stable_thresholds["muestra_efectiva_minima"])
+    else:
+        raise ValueError("Falta n_efectivo_minimo.valor y el umbral legacy")
     review_rows = list(review_observations)
     listing_ids = [
         local_id for row in listing_rows
