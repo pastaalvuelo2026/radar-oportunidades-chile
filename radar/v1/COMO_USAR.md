@@ -50,6 +50,8 @@ print(resultado.get("cascadas"))
 
 No presupongas que el resultado contiene ficha: resolución ambigua, reutilización, presupuesto o un actor bloqueado pueden detener el flujo. Revisá `estado` y `razon`. La primera búsqueda no pide enriquecimiento si se omite `enrichment_requests`. Mostrá cantidad obtenida, relevancia automática y descartes, veredicto y razón, N efectivo, cobertura, score y pendientes cuando estén disponibles. Diferenciá lo observado de lo desconocido. Ofrecé revisar publicaciones, descartar alguna o cotizar reseñas.
 
+No hay una función estándar `formatear_ficha(resultado)`: formateá para el chat los campos disponibles de `ficha` y `decision`. Para ver una ficha existente sin ejecutar una búsqueda, consultá la ficha de Radar v1 en Sheets o leé el concepto, su snapshot y observaciones en Neon. `presentacion.py` ofrece constructores como `build_concept_row` y `build_detail_rows`, que requieren datos ya cargados; no existe `construir_ficha(concepto_id)` que consulte Neon automáticamente. Si no hay suficientes datos para reconstruirla, indicá qué falta y la fecha de la ficha disponible.
+
 ## Relevancia de publicaciones
 
 La heurística automática puede aceptar productos mixtos y omitir sinónimos. Identificá cada publicación por `item_id` al revisarla. **No cambies `observaciones.confianza_vinculo` para registrar relevancia**: ese campo expresa confianza del vínculo de una observación y afecta el gate de reseñas. No existe aún una persistencia dedicada de decisiones de relevancia por ID; informá esa limitación. Una decisión conversacional no modifica por sí sola el veredicto persistido. Los cinco descartes históricos de D6 no se recuperan de forma fiable como decisiones registradas solo por reconstruir títulos.
