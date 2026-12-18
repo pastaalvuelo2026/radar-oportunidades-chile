@@ -5,6 +5,8 @@ CREATE TABLE IF NOT EXISTS radar_v1.sheet_sync_pendiente (
   investigacion_id uuid NOT NULL REFERENCES radar_v1.investigaciones(investigacion_id),
   snapshot_id uuid REFERENCES radar_v1.snapshots(snapshot_id),
   concepto_id uuid REFERENCES radar_v1.conceptos(concepto_id),
+  spreadsheet_id text NOT NULL,
+  payload jsonb NOT NULL,
   estado text NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente','resuelta')),
   intentos integer NOT NULL DEFAULT 0 CHECK (intentos >= 0),
   ultimo_error text,

@@ -4,3 +4,10 @@ data/
 exportados/
 .env
 radar/v1/runs/
+
+.venv/
+.env.*
+!.env.example
+.secrets/
+*.service-account.json
+.vercel

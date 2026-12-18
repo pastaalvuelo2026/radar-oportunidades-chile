@@ -7,6 +7,7 @@ debe pasar por ``execute_v1_actor``; el piloto no importa este módulo.
 from __future__ import annotations
 
 import json
+import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
@@ -102,7 +103,13 @@ class ResearchOrchestrator:
     una cotización vigente al planificador; los tests usan runners mock.
     """
 
-    def __init__(self, repository, *, registry: dict[str, Any] | None = None, config: dict[str, Any] | None = None):
+    def __init__(self, repository, *, registry: dict[str, Any] | None = None, config: dict[str, Any] | None = None,
+                 sheet_sync=None):
+        if sheet_sync is None and os.getenv("RADAR_V1_SHEET_SYNC") == "1":
+            from .sheet_sync import SheetSync
+            from .sheet_writer import GoogleSheetsWriter
+            sheet_sync = SheetSync(repository, GoogleSheetsWriter())
+        self.sheet_sync = sheet_sync
         self.repository = repository
         self.registry = registry or load_actor_registry()
         if config is None:
@@ -493,9 +500,16 @@ class ResearchOrchestrator:
             "por_plataforma": platform_assessments,
             "enriquecimiento_resenas": enrichment_status,
         }
-        return {
+        result = {
             "estado": snapshot_state, "investigacion": investigation, "concepto": concept,
             "snapshot": snapshot_record | persisted, "cascadas": cascades, "demanda_directa": demand,
             "decision": decision, "evaluacion_muestra_por_plataforma": platform_assessments,
             "costo_estimado": estimates, "presupuesto": budget, "ficha": ficha,
         }
+        if self.sheet_sync is not None:
+            try:
+                result["sheet_sync"] = self.sheet_sync.publish_result(result, listings_by_platform)
+            except Exception as exc:
+                result["sheet_sync"] = {"estado": "error_sincronizacion", "error": type(exc).__name__,
+                                        "snapshot_id": persisted["snapshot_id"]}
+        return result
