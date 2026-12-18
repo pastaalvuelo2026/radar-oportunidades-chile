@@ -14,13 +14,13 @@ Consulta local del 18-12-2026 después de `git fetch --all --prune`. Los conteos
 | `origin/codex/radar-v1-phase3e` | `bf0fbb9` | 7 | 2 | v1: documentar límites y presentación del filtro |
 | `origin/codex/radar-v1-phase4` | `f84ee81` | 13 | 2 | v1: verificar pestañas y encabezados de ficha |
 | `origin/codex/radar-v1-phase5` | `3640e6b` | 2 | 1 | v1: aclarar consulta y formato de fichas |
-| `origin/codex/radar-v1-phase5a` | `94c21a8` | 2 | 0 | Implement opt-in Neon to Sheets sync with durable retries |
+| `origin/codex/radar-v1-phase5a` | `3bdab89` | 5 | 0 | Función de estado en Vercel y sincronización de Sheets |
 | `origin/feature/senal-clara-oportunidad` | `e84ff56` | 0 | 12 | Fix radar source parsing and run receipts |
 | `origin/main` | `88c7f83` | 0 | 0 | Radar v1: guía de uso conversacional (#8) |
 
 ## Versión de trabajo
 
-Usar `codex/radar-v1-phase5a` en el repositorio de Pasta al Vuelo. Contiene el código de sincronización optativa y pruebas con mocks sobre `main` (88c7f83). La rama `phase5` conserva dos commits de documentación separados. El contenido de COMO_USAR.md coincide en la comparación de árboles con 5A. Las ramas anteriores son referencias históricas; revisar sus diferencias antes de integrar cambios. No fusionar a main sin aprobación.
+Usar `codex/radar-v1-phase5a` en el repositorio de Pasta al Vuelo. Contiene la sincronización con Sheets, la carga de entorno local y la función de estado de Vercel sobre `main` (88c7f83). La migración 005 está aplicada. La activación de producción se configura localmente en `.env`. La rama `phase5` conserva dos commits de documentación separados. El contenido de COMO_USAR.md coincide en la comparación de árboles con 5A. Las ramas anteriores son referencias históricas; revisar sus diferencias antes de integrar cambios. No fusionar a main sin aprobación.
 
 ## Actualizar inventario
 
@@ -32,3 +32,4 @@ git rev-list --left-right --count origin/main...HEAD
 ```
 
 Los cambios locales sin seguimiento se conservan al actualizar. Revisar `git status` antes de cambiar de rama.
+Consultar siempre `git fetch` y `git status` para confirmar el estado actual. Vercel publica la rama como preview. La rama main requiere aprobación para fusionar.

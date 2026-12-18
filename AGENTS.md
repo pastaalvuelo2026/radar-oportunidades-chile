@@ -2,6 +2,8 @@
 
 Para v1, leer primero `AGENTS_V1.md`, `radar/v1/COMO_USAR.md`, `radar/v1/FASE5A_LOCAL.md` y `radar/v1/INVENTARIO_RAMAS.md`. La rama de trabajo es `codex/radar-v1-phase5a` en `pastaalvuelo2026/radar-oportunidades-chile`. Comprobar el estado remoto y preservar cambios locales antes de actualizar. Las instrucciones siguientes corresponden al piloto.
 
+Continuidad de v1: cargar el entorno con `python -m radar.v1.entorno run` desde la raíz. El archivo local `.env` y las credenciales de Google quedan fuera de Git. Para comprobar conexiones usar `python -m radar.v1.entorno check`. Si ya existen credenciales válidas, reutilizarlas sin solicitarlas otra vez. La autorización de escritura de producción se conserva en el `.env` local mediante `RADAR_V1_SHEET_SYNC=1` y `RADAR_V1_ALLOW_PRODUCTION_WRITE=YES`. Verificar el destino antes de escribir. La migración 005 ya fue aplicada en Neon main. Vercel despliega la función de estado de `api/index.py`; las investigaciones se ejecutan desde Codex. Consultar el estado actual del despliegue en Vercel.
+
 ## Nota de reconciliación (v1)
 Ver `AGENTS_V1.md` para el modelo v1 (radar por concepto).
 Las reglas de `producto_id`/`familia_id` y matching cross-platform aplican
