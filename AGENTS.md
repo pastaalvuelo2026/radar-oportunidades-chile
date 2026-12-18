@@ -1,3 +1,7 @@
+## Operación Radar v1 desde Codex
+
+Para v1, leer primero `AGENTS_V1.md`, `radar/v1/COMO_USAR.md`, `radar/v1/FASE5A_LOCAL.md` y `radar/v1/INVENTARIO_RAMAS.md`. La rama de trabajo es `codex/radar-v1-phase5a` en `pastaalvuelo2026/radar-oportunidades-chile`. Comprobar el estado remoto y preservar cambios locales antes de actualizar. Las instrucciones siguientes corresponden al piloto.
+
 ## Nota de reconciliación (v1)
 Ver `AGENTS_V1.md` para el modelo v1 (radar por concepto).
 Las reglas de `producto_id`/`familia_id` y matching cross-platform aplican

@@ -151,3 +151,25 @@ El score se calcula con las siete dimensiones configuradas y renormaliza los pes
 `v1 · Cómo leer esto` se genera desde `radar/v1/fields_meta.json`. Los nulos se presentan como faltantes, la ficha muestra fecha de captura y advierte que precio/stock vencen después de siete días. Las reseñas de catálogo son informativas y quedan fuera del gate R1–R6. `vendidos_texto_alcance` se marca `desconocido` cuando el payload no demuestra si el contador corresponde al listing o al catálogo.
 
 En la captura D6, la clasificación automática incluye 8 de 10 títulos y la entrada enriquecida por Hyperbach contiene 5 publicaciones. No se presenta la selección de enriquecimiento como una revisión manual del filtro; la discrepancia aparece como advertencia y ambos conteos permanecen separados.
+
+
+## Operación local y conexiones
+
+La versión de trabajo es `codex/radar-v1-phase5a` del repositorio
+`pastaalvuelo2026/radar-oportunidades-chile`. Consultar
+`radar/v1/INVENTARIO_RAMAS.md` antes de cambiar de versión.
+`main` conserva la versión integrada. Revisar cambios locales antes de actualizar.
+
+Las rutas y comandos están en `radar/v1/FASE5A_LOCAL.md`.
+El entorno local carga secretos desde `.secrets/radar.json`, excluido de Git.
+Neon usa `DATABASE_URL` para el proyecto `mute-pine-08167549`, rama `main`,
+base `neondb`, esquema `radar_v1`. Apify usa `APIFY_TOKEN` en Python y
+puede consultarse desde el MCP de Codex con su propia sesión.
+Google usa `GOOGLE_APPLICATION_CREDENTIALS` o `GOOGLE_SERVICE_ACCOUNT_JSON`.
+La hoja Radar v1 usa `RADAR_V1_SHEET_ID`. Vercel aloja la integración Git
+del proyecto en `vuelo` y queda disponible para futuras implementaciones.
+
+La sincronización automática sigue desactivada por defecto. La migración 005
+requiere aprobación antes de aplicarse. Toda prueba de escritura debe usar
+el Sheet de staging indicado por el usuario. Las escrituras de producción
+requieren autorización explícita. No ejecutar actores pagados sin autorización.
