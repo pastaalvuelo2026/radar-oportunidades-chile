@@ -77,8 +77,17 @@ class SheetSync:
                 for part in payload:
                     rows = part["rows"]
                     if rows:
+                        quoted = "'" + part["tab"].replace("'", "''") + "'"
+                        sheet_values = self.writer.read(f"{quoted}!A1:AZ1")
+                        sheet_headers = sheet_values[0] if sheet_values else []
+                        row_headers = set(rows[0])
+                        headers = sheet_headers[:len(row_headers)]
+                        if len(headers) != len(row_headers) or set(headers) != row_headers:
+                            raise ValueError("Encabezados incompatibles")
+                        if any(set(row) != row_headers for row in rows):
+                            raise ValueError("Filas con columnas diferentes")
                         self.writer.upsert(part["tab"], part["keys"], rows,
-                            headers=list(rows[0]), preserve=tuple(part.get("preserve", ())))
+                            headers=headers, preserve=tuple(part.get("preserve", ())))
             except Exception as exc:
                 # Los mensajes de proveedores pueden contener URLs o datos sensibles.
                 cur.execute("UPDATE radar_v1.sheet_sync_pendiente SET intentos=intentos+1, "

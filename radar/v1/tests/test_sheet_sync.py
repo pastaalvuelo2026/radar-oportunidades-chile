@@ -58,6 +58,7 @@ class QueueTests(unittest.TestCase):
         self.repo = MagicMock()
         self.cursor = self.repo._connection.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
         self.writer = Mock(sheet_id="staging")
+        self.writer.read.return_value = [["id"]]
         self.sync = SheetSync(self.repo, self.writer)
 
     def test_failed_write_remains_pending_and_does_not_expose_error(self):

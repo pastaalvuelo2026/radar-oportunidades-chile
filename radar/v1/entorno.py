@@ -15,6 +15,7 @@ from .sheet_writer import GoogleSheetsWriter, PRODUCTION_SHEET_ID
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / ".secrets" / "radar.json"
+ENV_FILE = ROOT / ".env"
 NEON_HOST = "ep-late-heart-av78j491.c-11.us-east-1.aws.neon.tech"
 GOOGLE_EMAIL = "radar-sheets-writer@importalofacil.iam.gserviceaccount.com"
 
@@ -31,8 +32,8 @@ def validate_google(path: Path):
 
 
 def setup():
-    if CONFIG.exists():
-        raise SystemExit("Ya existe .secrets/radar.json. Consérvalo o renómbralo antes de configurar.")
+    if ENV_FILE.exists() or CONFIG.exists():
+        raise SystemExit("Ya existe .env o .secrets/radar.json. Consérvalo antes de configurar.")
     print("Introduce los secretos únicamente en esta terminal. La entrada queda oculta.")
     database = getpass.getpass("DATABASE_URL de Neon main: ").strip()
     token = getpass.getpass("APIFY_TOKEN: ").strip()
@@ -43,16 +44,63 @@ def setup():
         validate_google(Path(google_path))
     except ValueError as exc:
         raise SystemExit(str(exc)) from None
-    CONFIG.parent.mkdir(exist_ok=True)
-    with CONFIG.open("x", encoding="utf-8") as file:
-        json.dump({"DATABASE_URL": database, "APIFY_TOKEN": token,
-                   "GOOGLE_APPLICATION_CREDENTIALS": str(Path(google_path).resolve()),
-                   "RADAR_V1_SHEET_ID": PRODUCTION_SHEET_ID}, file)
-    print("Configuración guardada en .secrets/radar.json, excluido de Git.")
+    values = {"DATABASE_URL": database, "APIFY_TOKEN": token,
+              "GOOGLE_APPLICATION_CREDENTIALS": str(Path(google_path).resolve()),
+              "RADAR_V1_SHEET_ID": PRODUCTION_SHEET_ID}
+    with ENV_FILE.open("x", encoding="utf-8") as file:
+        for key, value in values.items():
+            file.write(f"{key}={json.dumps(value, ensure_ascii=False)}\n")
+    print("Configuración guardada en .env, excluido de Git.")
+
+
+def read_env_file(path: Path) -> dict[str, str]:
+    """Lee asignaciones simples y valores entre comillas, sin ejecutar código."""
+    values = {}
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        key, sep, value = line.partition("=")
+        key, value = key.strip(), value.strip()
+        if not sep or not key.isidentifier():
+            raise ValueError("Asignación inválida en .env")
+        if value.startswith('"'):
+            try:
+                value = json.loads(value)
+            except ValueError:
+                raise ValueError("Comillas inválidas en .env") from None
+            if not isinstance(value, str):
+                raise ValueError("Valor inválido en .env")
+        elif value.startswith("'"):
+            if len(value) < 2 or not value.endswith("'"):
+                raise ValueError("Comillas inválidas en .env")
+            value = value[1:-1]
+        values[key] = value
+    return values
+
+
+def migrate_config():
+    """Copia la configuración anterior sin modificarla ni mostrar sus valores."""
+    if not CONFIG.is_file() or ENV_FILE.exists():
+        raise SystemExit("Se requiere .secrets/radar.json y que .env no exista.")
+    values = json.loads(CONFIG.read_text(encoding="utf-8"))
+    if not isinstance(values, dict) or not all(
+        isinstance(key, str) and key.isidentifier() and isinstance(value, str)
+        for key, value in values.items()
+    ):
+        raise SystemExit("La configuración anterior tiene un formato inválido.")
+    with ENV_FILE.open("x", encoding="utf-8") as file:
+        for key, value in values.items():
+            file.write(f"{key}={json.dumps(value, ensure_ascii=False)}\n")
+    print("Configuración copiada a .env. Se conserva el archivo anterior.")
 
 
 def load_environment():
-    if CONFIG.exists():
+    if ENV_FILE.exists():
+        values = read_env_file(ENV_FILE)
+        for key, value in values.items():
+            os.environ.setdefault(key, value)
+    elif CONFIG.exists():
         values = json.loads(CONFIG.read_text(encoding="utf-8"))
         for key, value in values.items():
             os.environ.setdefault(key, str(value))
@@ -100,11 +148,14 @@ def check():
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=["setup", "check", "run"])
+    parser.add_argument("command", choices=["setup", "migrate", "check", "run"])
     parser.add_argument("args", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     if args.command == "setup":
         setup()
+        return
+    if args.command == "migrate":
+        migrate_config()
         return
     load_environment()
     if args.command == "check":
