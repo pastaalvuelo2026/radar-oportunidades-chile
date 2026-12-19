@@ -117,6 +117,26 @@ def costs(db):
         FROM research_runs WHERE coalesce(details->>'kind','') <> 'ai_usage'""").fetchone()
 
 
+def progress(db, *, url=None, since=None, run_id=None):
+    from datetime import datetime
+    import uuid
+    if run_id:
+        row = db.execute("""SELECT id,status,started_at,finished_at,details->'portal_progress' AS progress
+            FROM research_runs WHERE id=%s
+            AND url ~ '^https://(www[.]|listado[.]|articulo[.])?mercadolibre[.]cl/'""",
+            (uuid.UUID(str(run_id)),)).fetchone()
+    else:
+        stamp = datetime.fromisoformat(str(since).replace("Z", "+00:00"))
+        if not stamp.tzinfo or not url:
+            raise ValueError("progress")
+        row = db.execute("""SELECT id,status,started_at,finished_at,details->'portal_progress' AS progress
+            FROM research_runs WHERE url=%s AND
+            (status='running' OR started_at >= %s OR finished_at >= %s)
+            ORDER BY (status='running') DESC, coalesce(finished_at,started_at) DESC LIMIT 1""",
+            (url, stamp, stamp)).fetchone()
+    return row
+
+
 def run_info(db, ident):
     import uuid
     ident = uuid.UUID(str(ident))
