@@ -1,5 +1,21 @@
 # Estado del proyecto
 
+## Etapa 2 — validación técnica, 19 de diciembre de 2026
+
+- Se amplió el backend existente para categorías, con selección determinista de hasta cinco catálogos.
+- Descubrimiento Gangary y muestra Omkar de hasta 50 publicaciones. Ranking y posición de listado se conservan por separado.
+- Una investigación comparte el límite USD 2 entre descubrimiento y finalistas. Límite mensual USD 100.
+- Recuperación por ID mediante POST con run_id o CLI con --resume. Los originales permanecen en las cuatro tablas existentes.
+- Seis pruebas unitarias con fixtures sintéticos aprobadas. Sintaxis de cinco módulos verificada.
+- Prueba real con [Artículos de Peluquería](https://listado.mercadolibre.cl/animales-mascotas/perros/estetica-cuidado/articulos-peluqueria), categoría MLC434767. Gangary devolvió 20 entradas y Omkar 50 publicaciones. La muestra inicial Omkar por ID devolvió cero; se corrigió para utilizar el enlace de listado y se conservaron ambas capturas.
+- La investigación inicial eb3dfe24-3065-4629-b84a-4e85c03456c2 quedó parcial por tiempo. La reserva de Trends se liquidó con el costo informado de su ejecución fallida. La recuperación por ID completó los cinco finalistas.
+- Costo inicial USD 0,050800, recuperación USD 0,000050. Total categoría USD 0,050850. Las repeticiones completas no generaron gasto adicional. Reservas pendientes USD 0.
+- Investigación corregida dd95194b-4e89-498a-af3d-693416f27bbc. Repeticiones con enlace de listado 116d2d93-2735-4102-8b19-76ff2c9a9698, 0ea6e13d-1ebe-43da-bf14-f44f069efc0c y 036bb135-cd51-4256-8bad-c707bbb79c37. Todas completas y USD 0.
+- Cinco catálogos distintos en RADAR, todos En seguimiento. Momentum observado provisional cuando hay ventanas comparables. Momentum validado no evaluable por cobertura histórica no demostrada.
+- Regresión individual MLC80867943 completada y publicada desde Vercel, investigación 21a7fbd3-6dc1-470c-8095-142ea2fb18f0, costo USD 0.
+- Acumulado conocido USD 0,850500. Neon informó USD 0,850500 en el mes con reservas incluidas. Los costos son los registrados por la API de Apify.
+- Pruebas autenticadas iniciadas desde Vercel mediante compilaciones temporales. Estas compilaciones de prueba no produjeron salida estática; se restauró el backend Python normal.
+
 ## Etapa 1 — 19 de diciembre de 2026
 
 Vercel mercado-libre-cl y Neon dedicado lucky-mud-58034422 conservados. Backend Python sin interfaz. Tablas existentes: research_runs, raw_results, listing_snapshots y review_events.
@@ -34,7 +50,7 @@ Reseñas chilenas observadas 4, 0 y 0 en los tres períodos de 30 días. Cobertu
 
 Las etapas 0 y 0B validaron actores con limitaciones de cobertura. El piloto MLC29340570 quedó En seguimiento. Para MLC24434232 se verificó conexión Neon y reutilización de cinco capturas; inicialmente faltaban credenciales de escritura autónoma.
 
-Etapa 2 pendiente de autorización. No se implementaron categorías ni interfaz.
+Etapa 1 cerrada. Etapa 2 autorizada y validada en la prueba descrita arriba. No se implementó interfaz.
 
 Despliegue final Vercel dpl_273P7hihEWYVw36mbgXYApMnJMhD. Estado READY y endpoint sin autorización HTTP 401. La prueba de la versión corregida respondió HTTP 200. La identidad de la hoja se configura mediante SPREADSHEET_ID en Vercel.
 
