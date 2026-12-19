@@ -23,6 +23,9 @@ ACTORS = {
     "seller": ("gangary/mercado-libre-seller-scraper", .25, 24),
     "category_ranking": ("gangary/mercado-libre-best-sellers-scraper", .20, 24),
     "category_sample": ("omkar-cloud/mercado-libre-scraper", .25, 24),
+    "market_search": ("omkar-cloud/mercado-libre-scraper", .25, 24),
+    "market_details": ("omkar-cloud/mercado-libre-scraper", .75, 24),
+    "concept_trends": ("apify/google-trends-scraper", .20, 168),
 }
 RUN_CAP, MONTH_CAP = 2, 100
 SHEET_ID = os.environ.get("SPREADSHEET_ID", "")
@@ -282,11 +285,14 @@ def seed_known_costs(db):
                      "sources": list(files) + ["evidence/1/omkar-run.json"]})))
 
 
-def collect(db, run_id, catalog, input_url, deadline=None, ranking_override=None, min_captured_at=None):
+def collect(db, run_id, catalog, input_url, deadline=None, ranking_override=None, min_captured_at=None,
+            include_trends=True):
     seed_pilot(db, run_id, catalog)
     data, limitations, used = {}, [], []
     title = category = seller = None
     for kind in ("products", "competition", "reviews", "ranking", "trends"):
+        if kind == "trends" and not include_trends:
+            continue
         if kind == "ranking" and ranking_override is not None:
             data["ranking"] = ranking_override
             continue
@@ -389,7 +395,7 @@ def sheet_rows(catalog, url, data, result, run_id, used, limitations, cost):
     return radar, control
 
 
-def publish(radar, control):
+def publish(radar, control, context_updates=None):
     if os.environ.get("VERCEL") and not os.environ.get("GOOGLE_CREDENTIALS_JSON"):
         raise RuntimeError("GOOGLE_CREDENTIALS_JSON no configurado en Vercel")
     import google.auth
@@ -408,9 +414,9 @@ def publish(radar, control):
     requests = []
     for sheet in metadata.get("sheets", []):
         props = sheet["properties"]
-        if props["title"] in ("RADAR", "CONTROL") and props["gridProperties"]["columnCount"] < 51:
+        if props["title"] in ("RADAR", "CONTROL") and props["gridProperties"]["columnCount"] < 57:
             requests.append({"updateSheetProperties": {"properties": {"sheetId": props["sheetId"],
-                "gridProperties": {"columnCount": 51}}, "fields": "gridProperties.columnCount"}})
+                "gridProperties": {"columnCount": 57}}, "fields": "gridProperties.columnCount"}})
     if requests:
         sheets.batchUpdate(spreadsheetId=sid, body={"requests": requests}).execute()
     service = sheets.values()
@@ -427,7 +433,9 @@ def publish(radar, control):
                   "Fecha comparación", "Nuevas reseñas observadas", "Vendedores vistos por primera vez",
                   "Cambio ranking", "Cambio cantidad vendedores", "Cambio precio mediano (%)",
                   "Vendidos antes y después", "Trends comparación", "Etapa comercial hipotética",
-                  "Decisión anterior", "Cambio decisión y evidencia", "Próximo seguimiento"],
+                  "Decisión anterior", "Cambio decisión y evidencia", "Próximo seguimiento",
+                  "Contexto fecha", "Concepto comercial", "Competencia catálogo (muestra)",
+                  "Competencia directa (muestra)", "Trends Chile por alcance", "Limitaciones contexto"],
         "CONTROL": ["Investigación", "Fecha", "Fuentes", "Costo USD", "Estado", "Limitaciones", "Próxima medición"]}
     for name, values in (("RADAR", radar), ("CONTROL", control)):
         if values is None:
@@ -439,6 +447,21 @@ def publish(radar, control):
                      max(len(existing) + 1, 2))
         service.update(spreadsheetId=sid, range=name + "!A" + str(index), valueInputOption="RAW",
                        body={"values": [values]}).execute()
+    if context_updates:
+        existing = service.get(spreadsheetId=sid, range="RADAR!A:A").execute().get("values", [])
+        service.update(spreadsheetId=sid, range="RADAR!AZ1", valueInputOption="RAW",
+                       body={"values": [headers["RADAR"][51:]]}).execute()
+        for catalog, ctx in context_updates.items():
+            index = next((i + 1 for i, row in enumerate(existing) if i and row and str(row[0]) == catalog), None)
+            if index is None:
+                continue
+            values = [ctx.get("captured_at", "no sé"), ctx.get("concept", "no sé"),
+                      json.dumps(ctx.get("catalog_competition", "no sé"), ensure_ascii=False),
+                      json.dumps(ctx.get("direct_competition", "no sé"), ensure_ascii=False),
+                      json.dumps(ctx.get("trends", "no sé"), ensure_ascii=False),
+                      json.dumps(ctx.get("limitations", []), ensure_ascii=False)]
+            service.update(spreadsheetId=sid, range="RADAR!AZ" + str(index), valueInputOption="RAW",
+                           body={"values": [values]}).execute()
 
 
 def main():
@@ -507,7 +530,13 @@ def run_research(url, deadline=None):
         db.execute("INSERT INTO research_runs(id,catalog_id,url,status) VALUES (%s,%s,%s,'running')",
                    (run_id, catalog, url))
         try:
-            catalog, data, limitations, used = collect(db, run_id, catalog, url, deadline)
+            catalog, data, limitations, used = collect(db, run_id, catalog, url, deadline, include_trends=False)
+            from market_context import safe_enrich
+            title = next((x.get("title") for x in data.get("products", [])
+                          if x.get("product_id") == catalog), None)
+            context, concept_trends = safe_enrich(db, run_id, catalog, title, deadline)
+            data["trends"] = concept_trends
+            used += [{"source": x["source"], "run_id": x["actor_run_id"]} for x in context.get("sources", [])]
             reviews = db.execute("SELECT data,raw_id FROM review_events WHERE catalog_id=%s", (catalog,)).fetchall()
             review_data = []
             for item in reviews:
@@ -524,10 +553,11 @@ def run_research(url, deadline=None):
                              data.get("ranking"), data.get("trends"),
                              observed_comparable=observed_comparable)
             cost = db.execute("SELECT cost_usd FROM research_runs WHERE id=%s", (run_id,)).fetchone()["cost_usd"]
+            result["market_context"] = context
             radar, control = sheet_rows(catalog, url, data, result, run_id, used, limitations, float(cost))
             published = False
             try:
-                publish(radar, control)
+                publish(radar, control, context_updates={catalog: context})
                 published = True
             except Exception as exc:
                 limitations.append("Google Sheets: " + type(exc).__name__ + " " + str(exc)[:180])
