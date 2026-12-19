@@ -37,3 +37,5 @@ Las etapas 0 y 0B validaron actores con limitaciones de cobertura. El piloto MLC
 Etapa 2 pendiente de autorización. No se implementaron categorías ni interfaz.
 
 Despliegue final Vercel dpl_273P7hihEWYVw36mbgXYApMnJMhD. Estado READY y endpoint sin autorización HTTP 401. La prueba de la versión corregida respondió HTTP 200. La identidad de la hoja se configura mediante SPREADSHEET_ID en Vercel.
+
+**Cierre técnico de Etapa 1 verificado.** Las solicitudes de prueba se iniciaron desde Vercel mediante una tarea temporal de compilación. Esas compilaciones de prueba no generaron salida estática y se restauró el despliegue Python normal. El endpoint respondió HTTP 200 durante la prueba corregida y HTTP 401 sin autorización después de restaurar producción. La publicación de datos en Sheets se hizo desde Python. La configuración inicial de columnas se realizó por separado.
