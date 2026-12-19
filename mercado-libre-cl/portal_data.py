@@ -11,11 +11,11 @@ WITH base AS (
 ), items AS (
  SELECT id, catalog_id AS catalog, url, started_at, finished_at, status,
         details->'analysis' AS analysis, details->'sources' AS sources,
-        details->>'kind' AS kind
+        details->>'kind' AS kind, NULL::jsonb AS comparison
  FROM base WHERE jsonb_typeof(details->'analysis')='object'
  UNION ALL
  SELECT b.id, e.key, b.url, b.started_at, b.finished_at, b.status,
-        e.value->'analysis', e.value->'sources', b.details->>'kind'
+        e.value->'analysis', e.value->'sources', b.details->>'kind', e.value->'comparison'
  FROM base b CROSS JOIN LATERAL jsonb_each(
     CASE WHEN jsonb_typeof(b.details->'results')='object' THEN b.details->'results' ELSE '{}'::jsonb END
  ) e WHERE jsonb_typeof(e.value->'analysis')='object'
@@ -44,7 +44,7 @@ def project(row):
     result = {k: a.get(k, UNKNOWN) for k in FIELDS}
     result.update(catalog=row["catalog"], run_id=str(row["id"]), date=str(row.get("finished_at") or row["started_at"]),
                   url="https://www.mercadolibre.cl/p/" + row["catalog"], kind=row.get("kind") or "producto",
-                  sources=[{"source": s.get("source"), "run_id": s.get("run_id")}
+                  sources=[{"source": s.get("source"), "run_id": s.get("run_id") or s.get("actor_run_id")}
                            for s in (row.get("sources") or []) if isinstance(s, dict)])
     return result
 
@@ -85,7 +85,7 @@ def detail(db, catalog):
         "counts_cl_30d": (r["analysis"] or {}).get("counts_cl_30d", UNKNOWN),
         "momentum_status": (r["analysis"] or {}).get("momentum_status", UNKNOWN),
         "price_median_clp": (r["analysis"] or {}).get("price_median_clp", UNKNOWN),
-        "kind": r.get("kind") or "producto"} for r in rows]
+        "kind": r.get("kind") or "producto", "comparison": r.get("comparison") or UNKNOWN} for r in rows]
     current["next_followup"] = "no sé"
     from followup import due_at
     scheduled = db.execute("""SELECT finished_at FROM research_runs WHERE id=%s
@@ -100,7 +100,9 @@ def detail(db, catalog):
 
 def history(db):
     return db.execute("""SELECT id,catalog_id,url,started_at,finished_at,status,cost_usd,reserved_usd,
-        details->>'kind' AS kind, details->'limitations' AS limitations
+        details->>'kind' AS kind, details->'limitations' AS limitations,
+        (status IN ('partial','failed') OR (status='running' AND
+         coalesce((details->>'lease_until')::timestamptz,started_at+interval '300 seconds') < now())) AS recoverable
         FROM research_runs WHERE url ~ '^https://(www[.]|listado[.]|articulo[.])?mercadolibre[.]cl/'
           AND (details->>'kind' IN ('category','followup') OR details ? 'analysis'
                OR (status IN ('running','failed','partial') AND NOT (details ? 'kind')))
@@ -118,9 +120,12 @@ def costs(db):
 def run_info(db, ident):
     import uuid
     ident = uuid.UUID(str(ident))
-    row = db.execute("""SELECT id,url,status,details->>'kind' AS kind FROM research_runs
+    row = db.execute("""SELECT id,url,status,details->>'kind' AS kind,
+        (status IN ('partial','failed') OR (status='running' AND
+         coalesce((details->>'lease_until')::timestamptz,started_at+interval '300 seconds') < now())) AS recoverable
+        FROM research_runs
         WHERE id=%s AND url ~ '^https://(www[.]|listado[.]|articulo[.])?mercadolibre[.]cl/'""", (ident,)).fetchone()
-    if not row or row["kind"] not in (None, "category") or row["status"] not in ("partial", "failed"):
+    if not row or row["kind"] not in (None, "category") or not row["recoverable"]:
         raise ValueError("Solo se recuperan investigaciones parciales de producto o categoría")
     return row
 
