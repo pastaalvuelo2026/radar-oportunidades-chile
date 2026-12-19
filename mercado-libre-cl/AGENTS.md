@@ -8,5 +8,10 @@
 - Separar estado técnico de calidad comercial. Validar cobertura temporal antes de afirmar momentum.
 - Respetar USD 2 por investigación y USD 100 al mes. Acotar cobros de actores y registrar costos e IDs.
 - No exponer credenciales. No realizar compras ni calcular rentabilidad.
-- Mantener STATUS.md con evidencias reales y limitaciones. Etapa 2 autorizada. No avanzar a Etapa 3.
+- Mantener STATUS.md con evidencias reales y limitaciones. Etapa 3 autorizada. No avanzar a Etapa 4.
 - Compartir el tope USD 2 entre el descubrimiento y todos los finalistas de una categoría. Recuperar investigaciones por ID.
+- Seguimiento por ID solo después de siete días desde el término de la captura base. Conservar capturas anteriores y reutilizar fuentes vigentes posteriores al corte.
+- Distinguir reseñas recién observadas de reseñas recién publicadas. Los vendedores vistos por primera vez no son necesariamente nuevos.
+- Validar momentum solo con auditoría de cobertura de las tres ventanas y al menos 30 reseñas chilenas en 60 días. Una subida aislada no demuestra crecimiento sostenido.
+- Comparar ranking dentro de la misma categoría, precios de igual moneda y alcance, y vendidos_texto de la misma publicación. Trends se compara por concepto y período solicitado sin restar índices normalizados entre capturas.
+- Mantener RADAR y CONTROL y una fila por catálogo. No inferir saturación ni brechas de oferta a partir de muestras insuficientes.
