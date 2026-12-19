@@ -117,7 +117,8 @@ def analyze(catalog, listings, reviews, ranking, trends, now=None, coverage_evid
                       "points_with_data": sum(any(p.get("hasData") or [])
                           for p in (t.get("interestOverTime_timelineData") or [])),
                       "url": t.get("inputUrlOrTerm") or UNKNOWN} for t in (trends or [])]
-    return {"catalog": catalog, "title": first.get("title") or UNKNOWN,
+    return {"analysis_reference_at": now.astimezone(timezone.utc).isoformat(),
+            "catalog": catalog, "title": first.get("title") or UNKNOWN,
             "listing": first.get("id") or UNKNOWN, "price_median_clp": median(prices) if prices else UNKNOWN,
             "sold_text": rank.get("soldText") or
                          (first.get("sold_quantity") if isinstance(first.get("sold_quantity"), str) else UNKNOWN),

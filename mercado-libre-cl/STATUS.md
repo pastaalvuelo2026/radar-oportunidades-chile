@@ -1,3 +1,13 @@
+## Contexto temporal del asistente — 19 de diciembre de 2026
+
+- Los análisis nuevos guardan el instante exacto utilizado por `analyze` en `analysis_reference_at`. Las fórmulas y listas originales conservan su orden y significado.
+- La proyección de lectura presenta ventanas cronológicas, límites exclusivos/inclusivos, fechas UTC y de Chile, velocidades, variaciones, fuentes y cobertura. Para análisis antiguos sin referencia registrada se muestra fecha desconocida.
+- El chat consulta Neon por medio de Python. Las muestras de reseñas se limitan por publicación y captura cuando existe referencia histórica. No se reconstruyen resultados históricos.
+- La ficha muestra ventanas y cifras redondeadas para visualización. Se conserva el momentum y la decisión originales.
+- Se identifican capturas reutilizadas cuando coinciden los IDs de fuente en investigaciones previas disponibles. La ausencia de evidencia deja el origen sin determinar.
+- Pruebas locales con fixtures y proveedor IA simulado: 53 aprobadas. `node --check public/app.js` y compilación Python correctos. Sin llamadas pagadas a IA ni Apify.
+- Pendiente verificar el despliegue y la visualización autenticada en producción. La prueba real del seguimiento del 26 de diciembre permanece pendiente y su programación no se modificó.
+
 # Estado del proyecto
 
 ## Mejora del portal — temporizador y búsqueda por nombre

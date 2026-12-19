@@ -140,7 +140,7 @@ class handler(BaseHTTPRequestHandler):
                 if not cfg:
                     raise ValueError(error)
                 with agent.connect() as db:
-                    context = data.chat_context(db, catalogs)
+                    context = data.chat_context(db, catalogs, question.strip())
                     result = ai.answer(db, question.strip(), history, context)
                 return self.reply(200, result)
             if action == "resume":

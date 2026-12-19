@@ -15,6 +15,10 @@ function fmt(v) {
   if (typeof v === "object") return Object.entries(v).map(([k,x]) => k + ": " + fmt(x)).join(" · ") || unknown;
   return String(v);
 }
+function decimal(v, suffix="") {
+  return typeof v === "number" && Number.isFinite(v)
+    ? new Intl.NumberFormat("es-CL",{maximumFractionDigits:1,minimumFractionDigits:1}).format(v)+suffix : unknown;
+}
 function money(v) {return typeof v === "number" ? new Intl.NumberFormat("es-CL",{style:"currency",currency:"CLP",maximumFractionDigits:0}).format(v) : unknown}
 function date(v) {const d = new Date(v); return v && !isNaN(d) ? d.toLocaleString("es-CL",{timeZone:"America/Santiago"}) : unknown}
 function safeLink(text, url) {
@@ -104,16 +108,29 @@ async function showDetail(catalog) {
     if(p.image){const img=el("img");img.src=p.image;img.alt="";img.referrerPolicy="no-referrer";hero.append(img)}
     const head=el("div");head.append(el("h2",fmt(p.title)),el("p",p.catalog+" · "+date(p.date)),safeLink("Ver producto",p.url));hero.append(head);box.append(hero,lights(p.signals));
     const grid=el("div",null,"grid");
-    grid.append(panel("Demanda",[["Reseñas por períodos de 30 días (reciente primero)",p.counts_cl_30d],["Velocidad semanal",p.weekly_observed],["Momentum observado",p.momentum_observed],["Momentum validado",p.momentum_validated],["Variación %",p.variation_observed_pct],["Vendidos",p.sold_text],["Alcance",p.sold_scope],["Cobertura",p.coverage]]));
+    grid.append(panel("Demanda",[["Momentum observado",p.momentum_observed],["Momentum validado",p.momentum_validated],["Vendidos",p.sold_text],["Alcance",p.sold_scope],["Cobertura",p.coverage]]));
     const m=typeof p.market_context==="object"?p.market_context:{};
     grid.append(panel("Competencia",[["Precio mediano CLP",money(p.price_median_clp)],["Catálogo",m.catalog_competition],["Concepto",m.direct_competition],["Metodología",m.methodology],["Limitaciones",m.limitations]]));
     grid.append(panel("Tendencia",[["Concepto",m.concept],["Trends Chile",m.trends],["Timing del producto",p.timing],["Alcance",m.comparison_policy]]));
     grid.append(panel("Decisión",[["Recomendación",p.decision],["Justificación",p.reason],["Confianza",p.confidence],["Quejas",p.complaints],["Diferenciación",p.differentiation],["Próximo seguimiento",p.next_followup]]));
     box.append(grid);
-    if(Array.isArray(p.counts_cl_30d)) {
+    if(p.temporal && Array.isArray(p.temporal.periods)) {
       const chart=el("div",null,"panel");chart.append(el("h3","Reseñas chilenas observadas"));
-      const max=Math.max(1,...p.counts_cl_30d.filter(x=>typeof x==="number"));
-      p.counts_cl_30d.forEach((v,i)=>{chart.append(el("p",["0–30 días","30–60 días","60–90 días"][i]+": "+fmt(v)));if(typeof v==="number"){const bar=el("div",null,"bar"),fill=el("span");fill.style.width=(v/max*100)+"%";bar.append(fill);chart.append(bar)}});box.append(chart);
+      const t=p.temporal;
+      chart.append(el("p","Referencia del análisis: "+date(t.analysis_reference_at)));
+      if(t.analysis_reference_at===unknown) chart.append(el("p","Fecha de referencia histórica desconocida. Se muestran períodos relativos."));
+      const max=Math.max(1,...t.periods.map(x=>typeof x.chilean_reviews_observed==="number"?x.chilean_reviews_observed:0));
+      for(const w of t.periods) {
+        chart.append(el("p",w.period+" · "+fmt(w.chilean_reviews_observed)+" reseñas"));
+        if(w.start_exclusive_utc!==unknown && w.end_inclusive_utc!==unknown)
+          chart.append(el("small","Desde "+date(w.start_exclusive_utc)+" (exclusivo) hasta "+date(w.end_inclusive_utc)));
+        chart.append(el("p","Por semana: "+decimal(w.weekly_observed)+" · Variación: "+decimal(w.change_vs_previous_pct," %")));
+        if(typeof w.chilean_reviews_observed==="number") {
+          const bar=el("div",null,"bar"),fill=el("span");fill.style.width=(w.chilean_reviews_observed/max*100)+"%";bar.append(fill);chart.append(bar);
+        }
+      }
+      chart.append(el("p","Lectura observada: "+fmt(t.observed_description)));
+      box.append(chart);
     }
     box.append(panel("Capturas y fuentes",[["Historial",p.history],["Fuentes",p.sources]]));
     const chat=el("button","Consultar este producto");chat.addEventListener("click",()=>{page("chat");for(const o of $("chat-products").options)o.selected=o.value===catalog});box.append(chat);

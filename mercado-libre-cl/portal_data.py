@@ -1,5 +1,6 @@
 """Consultas parametrizadas de solo lectura para el portal."""
 from urllib.parse import urlparse
+from temporal_context import temporal_context
 
 UNKNOWN = "no sé"
 
@@ -44,8 +45,10 @@ def project(row):
     result = {k: a.get(k, UNKNOWN) for k in FIELDS}
     result.update(catalog=row["catalog"], run_id=str(row["id"]), date=str(row.get("finished_at") or row["started_at"]),
                   url="https://www.mercadolibre.cl/p/" + row["catalog"], kind=row.get("kind") or "producto",
-                  sources=[{"source": s.get("source"), "run_id": s.get("run_id") or s.get("actor_run_id")}
+                  sources=[{"source": s.get("source"), "run_id": s.get("run_id") or s.get("actor_run_id"),
+                            "captured_at": s.get("captured_at")}
                            for s in (row.get("sources") or []) if isinstance(s, dict)])
+    result["temporal"] = temporal_context(a, row.get("sources") or ())
     return result
 
 
@@ -81,11 +84,25 @@ def detail(db, catalog):
     if native and (not observed or str(native.get("captured_at", "")) > str(observed.get("captured_at", ""))):
         observed = native
     current["market_context"] = observed or UNKNOWN
+    # Una misma ejecución de actor en dos análisis indica reutilización de esa captura.
+    prior_sources = {(x.get("source"), x.get("run_id") or x.get("actor_run_id"))
+                     for r in rows[1:] for x in (r.get("sources") or []) if isinstance(x, dict)}
+    for source in current["temporal"]["review_sources"] if isinstance(current["temporal"]["review_sources"], list) else []:
+        key = (source["source"], source["run_id"])
+        source["reuse_relative_to_history"] = ("captura reutilizada" if key in prior_sources
+            else "captura distinta de las anteriores disponibles" if prior_sources and key[1] != UNKNOWN
+            else "no determinado")
     current["history"] = [{"run_id": str(r["id"]), "date": str(r.get("finished_at") or r["started_at"]),
         "counts_cl_30d": (r["analysis"] or {}).get("counts_cl_30d", UNKNOWN),
         "momentum_status": (r["analysis"] or {}).get("momentum_status", UNKNOWN),
         "price_median_clp": (r["analysis"] or {}).get("price_median_clp", UNKNOWN),
-        "kind": r.get("kind") or "producto", "comparison": r.get("comparison") or UNKNOWN} for r in rows]
+        "kind": r.get("kind") or "producto", "comparison": r.get("comparison") or UNKNOWN,
+        "analysis_reference_at": (r["analysis"] or {}).get("analysis_reference_at") or UNKNOWN,
+        "sources": [{"source": x.get("source"), "run_id": x.get("run_id") or x.get("actor_run_id"),
+                     "captured_at": x.get("captured_at") or UNKNOWN}
+                    for x in (r.get("sources") or []) if isinstance(x, dict)]} for r in rows]
+    for entry, row in zip(current["history"][:3], rows[:3]):
+        entry["temporal"] = temporal_context(row.get("analysis") or {}, row.get("sources") or ())
     current["next_followup"] = "no sé"
     from followup import due_at
     scheduled = db.execute("""SELECT finished_at FROM research_runs WHERE id=%s
@@ -150,11 +167,30 @@ def run_info(db, ident):
     return row
 
 
-def chat_context(db, catalogs):
+def chat_context(db, catalogs, question=""):
     if catalogs:
         selected = [detail(db, c) for c in catalogs[:5]]
     else:
-        selected = sorted(radar(db), key=lambda x: x["date"], reverse=True)[:12]
+        import re
+        candidates = sorted(radar(db), key=lambda x: x["date"], reverse=True)
+        # Prioriza coincidencias explícitas sin consultar fuentes externas.
+        q = question.casefold()
+        matches = [x for x in candidates if x["catalog"].casefold() in q]
+        if not matches:
+            matches = [x for x in candidates if isinstance(x.get("title"), str)
+                       and len(x["title"].strip()) >= 5 and x["title"].casefold() in q]
+        if not matches:
+            words = set(re.findall(r"[a-záéíóúñ0-9]{4,}", q))
+            stop = {"cual", "cuál", "como", "cómo", "este", "esta", "tiene", "reseñas", "producto",
+                    "productos", "momentum", "mejor", "sobre", "para", "entre", "estan", "están"}
+            words -= stop
+            scored = [(len(words & set(re.findall(r"[a-záéíóúñ0-9]{4,}", str(x.get("title", "")).casefold()))), x)
+                      for x in candidates]
+            matches = [x for score, x in sorted(scored, key=lambda v: -v[0]) if score > 0]
+        ids = {x["catalog"] for x in matches}
+        selected = (matches + [x for x in candidates if x["catalog"] not in ids])[:12]
+        selected = [detail(db, x["catalog"]) if x["catalog"] in ids and i < 5 else x
+                    for i, x in enumerate(selected)]
     result = []
     for item in selected:
         ctx = {k: v for k, v in item.items() if k not in ("image", "url", "history")}
@@ -162,12 +198,41 @@ def chat_context(db, catalogs):
         if isinstance(m, dict):
             ctx["market_context"] = {k: m.get(k, UNKNOWN) for k in
                 ("concept", "methodology", "captured_at", "catalog_competition", "direct_competition", "trends", "limitations")}
-        if catalogs:
+        if "history" in item:
             ctx["history"] = item.get("history", [])[:3]
-            reviews = db.execute("""SELECT published_at,data->>'text' AS text FROM review_events
-                WHERE catalog_id=%s AND author_country IN ('CL','Chile','chile','cl')
-                ORDER BY published_at DESC NULLS LAST LIMIT 3""", (item["catalog"],)).fetchall()
-            ctx["review_samples"] = [{"date": str(r["published_at"]), "text": str(r["text"] or "")[:500]}
-                                     for r in reviews]
+        if catalogs:
+            from analysis_product import parse_date
+            ref = parse_date((item.get("temporal") or {}).get("analysis_reference_at"))
+            if ref:
+                reviews = db.execute("""SELECT published_at,captured_at,source,data->>'text' AS text FROM review_events
+                    WHERE catalog_id=%s AND author_country IN ('CL','Chile','chile','cl')
+                      AND published_at <= %s AND captured_at <= %s
+                    ORDER BY published_at DESC LIMIT 3""", (item["catalog"], ref, ref)).fetchall()
+                ctx["review_samples"] = [{"published_at": str(r["published_at"]),
+                    "captured_at": str(r["captured_at"]), "source": r["source"],
+                    "text": str(r["text"] or "")[:500]} for r in reviews]
+            else:
+                ctx["review_samples"] = UNKNOWN
         result.append(ctx)
-    return result
+    return bound_chat_context(result)
+
+
+def bound_chat_context(items, limit=48000):
+    """Deja margen para pregunta y conversación dentro del límite del proveedor."""
+    import json
+    def size():
+        return len(json.dumps(items, ensure_ascii=False, default=str).encode())
+    if size() <= limit:
+        return items
+    for item in items:
+        item.pop("review_samples", None)
+        if "history" in item:
+            item["history"] = item["history"][:1]
+    while len(items) > 1 and size() > limit:
+        items.pop()
+    if items and size() > limit:
+        items[0].pop("market_context", None)
+        items[0].pop("history", None)
+    if items:
+        items[0]["context_note"] = "Contexto reducido por límite de tamaño; pueden faltar detalles."
+    return items
