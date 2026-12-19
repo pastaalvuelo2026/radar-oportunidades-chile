@@ -525,7 +525,7 @@ def main():
     print(json.dumps(run_research(args.url), ensure_ascii=False, indent=2))
 
 
-def run_research(url, deadline=None):
+def run_research(url, deadline=None, resume_id=None):
     catalog = catalog_from_url(url)
     for key in ("DATABASE_URL",):
         if not os.environ.get(key):
@@ -533,9 +533,17 @@ def run_research(url, deadline=None):
     with connect() as db:
         initialize(db)
         seed_known_costs(db)
-        run_id = uuid.uuid4()
-        db.execute("INSERT INTO research_runs(id,catalog_id,url,status) VALUES (%s,%s,%s,'running')",
-                   (run_id, catalog, url))
+        if resume_id:
+            run_id = uuid.UUID(str(resume_id))
+            claimed = db.execute("""UPDATE research_runs SET status='running',finished_at=NULL
+                WHERE id=%s AND catalog_id=%s AND url=%s AND status IN ('partial','failed')
+                AND NOT (details ? 'kind') RETURNING id""", (run_id, catalog, url)).fetchone()
+            if not claimed:
+                raise ValueError("Investigación no recuperable")
+        else:
+            run_id = uuid.uuid4()
+            db.execute("INSERT INTO research_runs(id,catalog_id,url,status) VALUES (%s,%s,%s,'running')",
+                       (run_id, catalog, url))
         try:
             catalog, data, limitations, used = collect(db, run_id, catalog, url, deadline, include_trends=False)
             from market_context import safe_enrich
