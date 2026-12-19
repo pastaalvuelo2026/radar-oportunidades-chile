@@ -1,5 +1,24 @@
 # Estado del proyecto
 
+## Etapa 3 — seguimiento histórico preparado, 19 de diciembre de 2026
+
+- Base real de los cinco finalistas: investigación `036bb135-cd51-4256-8bad-c707bbb79c37`, categoría MLC434767. Neon informó término `2026-12-19T04:41:22.272Z` y elegibilidad `2026-12-26T04:41:22.272Z` (26 de diciembre, 01:41 en Chile).
+- Catálogos preparados: MLC27236999, MLC22659863, MLC49040540, MLC59015271 y MLC29769407.
+- Seguimiento por ID mediante `POST /api/research` con `{"followup_of":"036bb135-cd51-4256-8bad-c707bbb79c37"}`. `dry_run:true` consulta el plan sin extraer. CLI equivalente `python agent.py --followup ID [--dry-run]`.
+- Antes del plazo se devuelve `not_due` sin crear investigación ni ejecutar actores. El ID de seguimiento es determinista para la base y permite reintentar una ejecución parcial. Se conservan originales y capturas; la segunda solicitud completa reutiliza el resultado.
+- Se comparan muestras de ranking, vendedores y precios con alcance compatible. Las reseñas nuevas son IDs observados en la captura actual y ausentes de la anterior, aunque pueden haber sido publicadas antes. Los vendedores observados por primera vez no son necesariamente nuevos.
+- Se conserva el texto de vendidos por publicación cuando su alcance es verificable. Trends compara concepto y período de Chile, sin restar índices normalizados independientemente.
+- Los actores disponibles no han demostrado cobertura exhaustiva de las tres ventanas. Sin auditoría vinculada a la captura y al menos 30 reseñas chilenas en 60 días, el momentum queda provisional o no evaluable. La etapa comercial permanece como hipótesis y puede ser no evaluable.
+- Umbrales configurables mediante `MOMENTUM_THRESHOLD_PCT` y `MIN_CL_REVIEWS_60D`. El límite compartido es USD 2 y el mensual USD 100.
+- Pruebas locales con fixtures sintéticos y regresión aprobadas. No se han adelantado fechas ni efectuado la comparación real de siete días. El gasto mensual observado en Neon a las 10:04 UTC fue USD 0,850500, incluidas reservas.
+- El backend Vercel READY `dpl_2P23yZi6LPRQPwq9Eqbpa6BVdej3` respondió al plan autenticado con los cinco catálogos, `eligible:false` y `network_extractions:false`. La prueba se ejecutó desde una compilación temporal que terminó deliberadamente sin promoverse.
+- Neon confirmó cero investigaciones y USD 0 adicionales para el seguimiento de esa base tras el dry-run.
+- Se preparó un disparador protegido en Vercel para el 26 de diciembre a partir de las 05:00 UTC, con reintentos limitados al 27 y 28. El código bloquea ejecuciones fuera de esos días de 2026. La ejecución completa se reutiliza sin extracciones nuevas. Tras esa fecha la configuración queda inactiva hasta retirarla del proyecto.
+
+### Pendiente de aceptación real
+
+Ejecutar el seguimiento después del plazo indicado y verificar en Neon y Sheets las capturas, la repetición sin duplicados y el costo real. Documentar el resultado efectivo antes de cerrar la etapa. No avanzar a una etapa posterior.
+
 ## Etapa 2 — validación técnica, 19 de diciembre de 2026
 
 - Se amplió el backend existente para categorías, con selección determinista de hasta cinco catálogos.
