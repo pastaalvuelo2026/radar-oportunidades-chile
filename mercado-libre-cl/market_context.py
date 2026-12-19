@@ -10,6 +10,7 @@ import unicodedata
 import uuid
 
 UNKNOWN = "no sé"
+METHODOLOGY = "contexto-concepto-v1"
 
 # Vocabulario controlado para evitar que marcas, SKU y colores definan la consulta.
 CONCEPTS = [
@@ -167,9 +168,32 @@ def key_for(value):
     return "context:" + sha256(value.encode("utf-8")).hexdigest()[:32]
 
 
-def get_capture(db, run_id, key, kind, params, deadline):
+def compatible_context(previous, current):
+    """Una comparación temporal exige igual método, catálogo y concepto."""
+    return bool(previous.get("methodology") and previous.get("methodology") == current.get("methodology")
+                and previous.get("catalog") and previous.get("catalog") == current.get("catalog")
+                and previous.get("concept") and previous.get("concept") == current.get("concept"))
+
+
+def context_baseline(db, run_id, catalog, concept):
+    row = db.execute("""SELECT id FROM research_runs WHERE
+        (details->'results'->%s::text->>'methodology'=%s
+         AND details->'results'->%s::text->>'concept'=%s)
+        OR (catalog_id=%s AND details->'analysis'->'market_context'->>'methodology'=%s
+            AND details->'analysis'->'market_context'->>'concept'=%s)
+        OR (details->'results'->%s::text->'analysis'->'market_context'->>'methodology'=%s
+            AND details->'results'->%s::text->'analysis'->'market_context'->>'concept'=%s)
+        ORDER BY started_at ASC LIMIT 1""",
+        (catalog, METHODOLOGY, catalog, concept, catalog, METHODOLOGY, concept,
+         catalog, METHODOLOGY, catalog, concept)).fetchone()
+    return str(row["id"]) if row else str(run_id)
+
+
+def get_capture(db, run_id, key, kind, params, deadline, legacy_key=None):
     import agent
     hit = agent.cached(db, key, kind)
+    if not hit and legacy_key:
+        hit = agent.cached(db, legacy_key, kind)
     if hit:
         return hit, True
     actor, cap, _ = agent.ACTORS[kind]
@@ -200,7 +224,7 @@ def enrich(db, run_id, catalog, title, deadline=None, memo=None):
         return {"status": "no evaluable", "reason": "Concepto no identificado con confianza",
                 "catalog": catalog}
     refs, issues, rows, trend_rows = [], [], {}, []
-    def capture(key, kind, params):
+    def capture(key, kind, params, legacy_key=None):
         if memo is not None and (kind, key) in memo:
             saved = memo[(kind, key)]
             if isinstance(saved, Exception):
@@ -210,7 +234,7 @@ def enrich(db, run_id, catalog, title, deadline=None, memo=None):
         if deadline and time.monotonic() > deadline - 35:
             raise TimeoutError()
         try:
-            hit, reused = get_capture(db, run_id, key, kind, params, deadline)
+            hit, reused = get_capture(db, run_id, key, kind, params, deadline, legacy_key)
         except Exception as exc:
             if memo is not None:
                 memo[(kind, key)] = exc
@@ -222,9 +246,9 @@ def enrich(db, run_id, catalog, title, deadline=None, memo=None):
         return hit["payload"]
     for query in concept["searches"]:
         try:
-            payload = capture(key_for("search:CL:" + clean(query)), "market_search",
+            payload = capture(key_for("search:CL:" + concept["key"] + ":" + clean(query)), "market_search",
                               {"searchQueries": [query], "site": "MLC", "maxResults": 50,
-                               "includeDetails": False})
+                               "includeDetails": False}, legacy_key=key_for("search:CL:" + clean(query)))
             for x in payload:
                 if isinstance(x, dict) and comparable(x, concept):
                     rows.setdefault(str(x["id"]), dict(x))
@@ -302,6 +326,9 @@ def enrich(db, run_id, catalog, title, deadline=None, memo=None):
         trends.append(dict(trends_summary(x, scope, 90 if period == "today 3-m" else 365),
                            keyword=q["q"][0], country="CL"))
     return {"status": "observado", "catalog": catalog, "concept": concept["key"],
+            "methodology": METHODOLOGY, "baseline_run_id": context_baseline(db, run_id, catalog, concept["key"]),
+            "captured_in_run_id": str(run_id),
+            "comparison_policy": "Comparar solo igual metodología, catálogo y alcance. Nueva línea base al cambiar el método.",
             "captured_at": datetime.now(timezone.utc).isoformat(),
             "_trend_payload": [x for x, scope in trend_rows if scope == "concepto"],
             "catalog_competition": dict(competition_stats(exact), scope="catálogo, capturas de hasta 7 días"),
@@ -358,7 +385,8 @@ def run_validation(deadline=None, dry_run=False):
                         keyword=x.get("searchTerm") or UNKNOWN) for x in raw["payload"] if isinstance(x, dict)]
             ctx["before"] = {"direct_competition": competition_stats(old_rows) if old_rows else UNKNOWN,
                              "trends": old_trends or UNKNOWN,
-                             "note": "Captura previa de búsqueda por título, hasta 10 resultados; alcance distinto."}
+                             "temporal_comparison_allowed": False,
+                             "note": "Diagnóstico de calidad anterior por título, hasta 10 resultados. Método distinto, sin comparación temporal."}
             results[catalog] = ctx
             db.execute("UPDATE research_runs SET details=%s::jsonb WHERE id=%s",
                 (json.dumps({"kind": "market_context_validation", "baseline_id": baseline_id,
