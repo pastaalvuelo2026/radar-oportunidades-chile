@@ -285,12 +285,24 @@ def seed_known_costs(db):
                      "sources": list(files) + ["evidence/1/omkar-run.json"]})))
 
 
+def mark_progress(db, run_id, phase, completed=None, total=None):
+    """Estado observable para el portal. Su fallo no interrumpe la investigación."""
+    progress = {"phase": phase, "completed": completed, "total": total}
+    try:
+        db.execute("""UPDATE research_runs SET details=jsonb_set(details,'{portal_progress}',%s::jsonb)
+            WHERE id=%s AND status='running'""", (json.dumps(progress), run_id))
+    except Exception:
+        pass
+
+
 def collect(db, run_id, catalog, input_url, deadline=None, ranking_override=None, min_captured_at=None,
-            include_trends=True):
+            include_trends=True, report_progress=False):
     seed_pilot(db, run_id, catalog)
     data, limitations, used = {}, [], []
     title = category = seller = None
     for kind in ("products", "competition", "reviews", "ranking", "trends"):
+        if report_progress and (kind != "trends" or include_trends):
+            mark_progress(db, run_id, kind)
         if kind == "trends" and not include_trends:
             # El motor conserva su entrada histórica. El contexto nuevo se calcula aparte.
             row = (cached_since(db, catalog, kind, min_captured_at) if min_captured_at
@@ -549,12 +561,15 @@ def run_research(url, deadline=None, resume_id=None):
                 VALUES (%s,%s,%s,'running',jsonb_build_object('lease_until',(now()+interval '300 seconds')::text))""",
                        (run_id, catalog, url))
         try:
-            catalog, data, limitations, used = collect(db, run_id, catalog, url, deadline, include_trends=False)
+            catalog, data, limitations, used = collect(db, run_id, catalog, url, deadline,
+                                                       include_trends=False, report_progress=True)
             from market_context import safe_enrich
+            mark_progress(db, run_id, "context")
             title = next((x.get("title") for x in data.get("products", [])
                           if x.get("product_id") == catalog), None)
             context, _ = safe_enrich(db, run_id, catalog, title, deadline)
             used += [{"source": x["source"], "run_id": x["actor_run_id"]} for x in context.get("sources", [])]
+            mark_progress(db, run_id, "analysis")
             reviews = db.execute("SELECT data,raw_id FROM review_events WHERE catalog_id=%s", (catalog,)).fetchall()
             review_data = []
             for item in reviews:
@@ -575,6 +590,7 @@ def run_research(url, deadline=None, resume_id=None):
             radar, control = sheet_rows(catalog, url, data, result, run_id, used, limitations, float(cost))
             published = False
             try:
+                mark_progress(db, run_id, "sheets")
                 publish(radar, control, context_updates={catalog: context})
                 published = True
             except Exception as exc:
