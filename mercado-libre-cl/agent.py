@@ -21,6 +21,8 @@ ACTORS = {
     "trends": ("apify/google-trends-scraper", .20, 168),
     "review_backup": ("omkar-cloud/mercado-libre-reviews-scraper", .20, 6),
     "seller": ("gangary/mercado-libre-seller-scraper", .25, 24),
+    "category_ranking": ("gangary/mercado-libre-best-sellers-scraper", .20, 24),
+    "category_sample": ("omkar-cloud/mercado-libre-scraper", .25, 24),
 }
 RUN_CAP, MONTH_CAP = 2, 100
 SHEET_ID = os.environ.get("SPREADSHEET_ID", "")
@@ -274,11 +276,17 @@ def seed_known_costs(db):
                      "sources": list(files) + ["evidence/1/omkar-run.json"]})))
 
 
-def collect(db, run_id, catalog, input_url, deadline=None):
+def collect(db, run_id, catalog, input_url, deadline=None, ranking_override=None):
     seed_pilot(db, run_id, catalog)
     data, limitations, used = {}, [], []
     title = category = seller = None
     for kind in ("products", "competition", "reviews", "ranking", "trends"):
+        if kind == "ranking" and ranking_override is not None:
+            data["ranking"] = ranking_override
+            continue
+        if deadline and time.monotonic() > deadline - 35:
+            limitations.append("Tiempo insuficiente para continuar; recuperar por ID")
+            break
         if kind == "competition" and not title:
             limitations.append("Competencia: falta concepto verificable")
             continue
@@ -391,9 +399,9 @@ def publish(radar, control):
     requests = []
     for sheet in metadata.get("sheets", []):
         props = sheet["properties"]
-        if props["title"] in ("RADAR", "CONTROL") and props["gridProperties"]["columnCount"] < 30:
+        if props["title"] in ("RADAR", "CONTROL") and props["gridProperties"]["columnCount"] < 39:
             requests.append({"updateSheetProperties": {"properties": {"sheetId": props["sheetId"],
-                "gridProperties": {"columnCount": 30}}, "fields": "gridProperties.columnCount"}})
+                "gridProperties": {"columnCount": 39}}, "fields": "gridProperties.columnCount"}})
     if requests:
         sheets.batchUpdate(spreadsheetId=sid, body={"requests": requests}).execute()
     service = sheets.values()
@@ -403,16 +411,17 @@ def publish(radar, control):
                   "Trends", "Vendedores observados", "Quejas", "Demanda", "Momentum semáforo",
                   "Competencia", "Timing", "Confianza", "Decisión", "Justificación",
                   "Evidencia demanda", "Evidencia momentum", "Evidencia competencia", "Evidencia timing",
-                  "Estado momentum", "Variación 0–29 vs 30–59 (%)", "Variación 30–59 vs 60–89 (%)"],
+                  "Estado momentum", "Variación 0–29 vs 30–59 (%)", "Variación 30–59 vs 60–89 (%)",
+                  "Categoría", "Posición búsqueda", "Full observado", "Concentración muestra", "Costo ficha USD",
+                  "Posición listado categoría", "Momentum observado", "Momentum validado",
+                  "Velocidad diaria reseñas", "Velocidad semanal reseñas"],
         "CONTROL": ["Investigación", "Fecha", "Fuentes", "Costo USD", "Estado", "Limitaciones", "Próxima medición"]}
     for name, values in (("RADAR", radar), ("CONTROL", control)):
+        if values is None:
+            continue
         existing = service.get(spreadsheetId=sid, range=name + "!A:A").execute().get("values", [])
-        if not existing:
-            service.update(spreadsheetId=sid, range=name + "!A1", valueInputOption="RAW",
-                           body={"values": [headers[name]]}).execute()
-        elif name == "RADAR":
-            service.update(spreadsheetId=sid, range="RADAR!AA1", valueInputOption="RAW",
-                           body={"values": [headers["RADAR"][26:]]}).execute()
+        service.update(spreadsheetId=sid, range=name + "!A1", valueInputOption="RAW",
+                       body={"values": [headers[name]]}).execute()
         index = next((i + 1 for i, row in enumerate(existing) if i and row and str(row[0]) == str(values[0])),
                      max(len(existing) + 1, 2))
         service.update(spreadsheetId=sid, range=name + "!A" + str(index), valueInputOption="RAW",
@@ -421,9 +430,22 @@ def publish(radar, control):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("url")
+    parser.add_argument("url", nargs="?")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--resume", metavar="RUN_ID")
     args = parser.parse_args()
+    from category_agent import is_category_url, run_category, dry_run as category_dry_run
+    if args.resume:
+        if args.url or args.dry_run:
+            parser.error("--resume se utiliza sin URL ni --dry-run")
+        print(json.dumps(run_category(run_id=args.resume), ensure_ascii=False, indent=2))
+        return
+    if not args.url:
+        parser.error("Falta la URL")
+    if is_category_url(args.url):
+        result = category_dry_run(args.url) if args.dry_run else run_category(args.url)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return
     catalog = catalog_from_url(args.url)
     if args.dry_run:
         db = connect() if os.environ.get("DATABASE_URL") else None
