@@ -292,6 +292,13 @@ def collect(db, run_id, catalog, input_url, deadline=None, ranking_override=None
     title = category = seller = None
     for kind in ("products", "competition", "reviews", "ranking", "trends"):
         if kind == "trends" and not include_trends:
+            # El motor conserva su entrada histórica. El contexto nuevo se calcula aparte.
+            row = (cached_since(db, catalog, kind, min_captured_at) if min_captured_at
+                   else cached(db, catalog, kind))
+            if row:
+                data[kind] = row["payload"]
+                used.append({"source": kind, "run_id": row["actor_run_id"],
+                             "captured_at": str(row["captured_at"])})
             continue
         if kind == "ranking" and ranking_override is not None:
             data["ranking"] = ranking_override
@@ -534,8 +541,7 @@ def run_research(url, deadline=None):
             from market_context import safe_enrich
             title = next((x.get("title") for x in data.get("products", [])
                           if x.get("product_id") == catalog), None)
-            context, concept_trends = safe_enrich(db, run_id, catalog, title, deadline)
-            data["trends"] = concept_trends
+            context, _ = safe_enrich(db, run_id, catalog, title, deadline)
             used += [{"source": x["source"], "run_id": x["actor_run_id"]} for x in context.get("sources", [])]
             reviews = db.execute("SELECT data,raw_id FROM review_events WHERE catalog_id=%s", (catalog,)).fetchall()
             review_data = []
