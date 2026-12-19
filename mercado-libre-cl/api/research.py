@@ -52,7 +52,10 @@ class handler(BaseHTTPRequestHandler):
             if not isinstance(payload, dict):
                 raise ValueError("Solicitud inválida")
             deadline = time.monotonic() + 260
-            if "followup_of" in payload:
+            if payload.get("market_context_validation") is True:
+                from market_context import run_validation
+                result = run_validation(deadline, payload.get("dry_run") is True)
+            elif "followup_of" in payload:
                 result = run_followup(payload["followup_of"], deadline, payload.get("dry_run") is True)
             elif "run_id" in payload:
                 result = run_category(run_id=payload["run_id"], deadline=deadline)
