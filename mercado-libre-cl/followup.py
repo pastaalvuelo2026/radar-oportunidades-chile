@@ -53,26 +53,31 @@ def compare(old, new):
     return {"rank_change": rank, "first_observed_sellers": sellers,
             "seller_count_change": len(set(b)) - len(set(a)) if sellers is not None else None,
             "new_review_ids": reviews, "price_change_pct": round(price, 4) if price is not None else None,
-            "sold_comparable": bool(old.get("listing") and old["listing"] == new.get("listing")
+            "sold_comparable": bool((old.get("sold_listing") or old.get("listing"))
+                                    and (old.get("sold_listing") or old.get("listing")) ==
+                                        (new.get("sold_listing") or new.get("listing"))
                                     and old.get("sold_scope") and old.get("sold_scope") == new.get("sold_scope")
                                     and old.get("sold") and new.get("sold")),
-            "sold_before": old.get("sold"), "sold_after": new.get("sold")}
+            "sold_before": old.get("sold"), "sold_after": new.get("sold"),
+            "sold_listing_before": old.get("sold_listing") or old.get("listing"),
+            "sold_listing_after": new.get("sold_listing") or new.get("listing")}
 
 
 def commercial_stage(evidence):
     # Una muestra de publicaciones no demuestra saturación del mercado.
     m = evidence.get("momentum") or {}
+    threshold = float(os.getenv("MOMENTUM_THRESHOLD_PCT", "30"))
     if m.get("status") != "validado":
         return "No evaluable"
     changes = m.get("changes_pct") or []
-    if len(changes) == 2 and all(x is not None and x < -30 for x in changes) and evidence.get("rank_worsened") and evidence.get("trends_falling"):
+    if len(changes) == 2 and all(x is not None and x < -threshold for x in changes) and evidence.get("rank_worsened") and evidence.get("trends_falling"):
         return "Contracción"
     if m.get("repeated_acceleration") and evidence.get("seller_growth") and evidence.get("trends_rising"):
         return "Expansión"
     if m.get("repeated_acceleration") and evidence.get("rank_improved"):
         return "Aceleración"
     if evidence.get("representative_sample") and evidence.get("seller_growth") and evidence.get("price_falling") and all(
-            x is not None and x <= 30 for x in changes) and len(changes) == 2:
+            x is not None and x <= threshold for x in changes) and len(changes) == 2:
         return "Saturación"
     if evidence.get("representative_sample") and evidence.get("seller_count", 0) >= 5 and m.get("direction") == "Estable":
         return "Mercado competitivo"
@@ -158,9 +163,15 @@ def capture_values(catalog, analysis, sources, category_sources):
     scope = analysis.get("ranking_category")
     price = number(analysis.get("price_median_clp"))
     listing = analysis.get("listing")
+    sold_listing = listing
     sold = listings.get(str(listing), {}).get("sold_quantity")
     if not isinstance(sold, str):
         sold = None
+    rank_rows = category_sources.get("category_ranking") or sources.get("ranking") or []
+    ranked = next((r for r in rank_rows if r.get("productId") == catalog
+                   and r.get("itemId") and isinstance(r.get("soldText"), str)), {})
+    if not sold and ranked:
+        sold, sold_listing = ranked["soldText"], ranked["itemId"]
     return {"rank": rank if isinstance(rank, int) else None,
             "rank_scope": scope if scope not in (None, UNKNOWN) else None,
             "sellers": sellers or None, "seller_scope": "muestra categoría" if sample else "publicaciones producto",
@@ -168,7 +179,8 @@ def capture_values(catalog, analysis, sources, category_sources):
             "price_scope": "publicaciones producto", "review_ids": sorted(ids) if ids else None,
             "cl_review_ids": sorted(cl_ids) if ids else None,
             "listing": listing if listing not in (None, UNKNOWN) else None,
-            "sold": sold, "sold_scope": "publicación " + str(listing) if sold else None,
+            "sold": sold, "sold_listing": sold_listing if sold else None,
+            "sold_scope": "publicación" if sold else None,
             "decision": analysis.get("decision", "En seguimiento"),
             "trends": analysis.get("trends"), "trend_change": number(analysis.get("trend_change_observed_pct"))}
 
@@ -225,6 +237,8 @@ def run_followup(baseline_id, deadline=None, dry_run=False):
         details = current["details"]
         limitations = []
         try:
+            details["receipts"] = details.get("receipts", []) + category.reconcile_failed_runs(
+                db, run_id, details.get("results", {}))
             cat_data, cat_used = {}, []
             if is_category:
                 cat_data, issues, cat_used = category.collect_category(
@@ -337,7 +351,8 @@ def run_followup(baseline_id, deadline=None, dry_run=False):
                     radar += [comparison["date"], show(change["new_review_ids"]),
                               show(change["first_observed_sellers"]), show(change["rank_change"]),
                               show(change["seller_count_change"]), show(change["price_change_pct"]),
-                              show([change["sold_before"], change["sold_after"]]) if change["sold_comparable"] else UNKNOWN,
+                              show({"antes": change["sold_before"], "después": change["sold_after"],
+                                    "publicación": change["sold_listing_after"]}) if change["sold_comparable"] else UNKNOWN,
                               show(change["trends"]), comparison["commercial_stage"], comparison["previous_decision"],
                               result["reason"], next_time]
                     agent.publish(radar, control)
