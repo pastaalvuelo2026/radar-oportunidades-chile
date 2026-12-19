@@ -361,8 +361,7 @@ def run_category(url=None, run_id=None, deadline=None):
                 from market_context import safe_enrich
                 title = next((x.get("title") for x in sources.get("products", [])
                               if x.get("product_id") == resolved), None)
-                context, concept_trends = safe_enrich(db, run_id, resolved, title, deadline)
-                sources["trends"] = concept_trends
+                context, _ = safe_enrich(db, run_id, resolved, title, deadline)
                 product_used += [{"source": x["source"], "run_id": x["actor_run_id"]}
                                  for x in context.get("sources", [])]
                 result = analyze_stored(db, resolved, sources)
