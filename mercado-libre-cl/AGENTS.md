@@ -17,3 +17,4 @@
 - Mantener RADAR y CONTROL y una fila por catálogo. No inferir saturación ni brechas de oferta a partir de muestras insuficientes.
 - Separar competencia del catálogo y competencia directa. Deduplicar por publicación y calcular concentración solo sobre vendedores identificados.
 - Compartir consultas de Trends por concepto y país. Identificar alcance de categoría y no interpretar series con cobertura insuficiente.
+- Mantener el contexto de concepto separado de los indicadores del producto. Conservar la caché anterior y exigir metodología y alcance iguales para comparar capturas. Un cambio de método establece una nueva línea base.
