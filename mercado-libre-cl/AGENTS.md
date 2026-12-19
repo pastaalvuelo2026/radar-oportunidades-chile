@@ -1,5 +1,8 @@
 # Instrucciones permanentes
 
+- El portal acepta enlaces o nombres de categoría. Resolver nombres con el predictor oficial de Mercado Libre Chile y mostrar la ruta antes de iniciar extracciones pagadas.
+- Mostrar tiempo transcurrido y fases observadas del servidor. No inventar porcentajes ni tiempos restantes.
+
 - Proyecto Python de investigación comercial para Mercado Libre Chile. Recibir un enlace de producto o categoría.
 - Consultar Neon antes de llamar actores y reutilizar capturas vigentes. Conservar originales y capturas históricas.
 - Mantener cuatro tablas: research_runs, raw_results, listing_snapshots y review_events.
