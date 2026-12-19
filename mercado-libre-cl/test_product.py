@@ -1,0 +1,76 @@
+"""Pruebas unitarias con datos sintéticos. No usan servicios ni credenciales."""
+import unittest
+from unittest.mock import patch
+from datetime import datetime, timedelta, timezone
+from analysis_product import analyze, review_id, country, trend_timing
+from agent import catalog_from_url, inputs, collect
+
+NOW = datetime(2026, 12, 19, 2, tzinfo=timezone.utc)
+
+
+def fixture_review(i, days, country_code="CL"):
+    return {"id": "mercadolibre-review:" + str(i), "productId": "MLC123",
+            "authorCountry": country_code, "publishedAt": (NOW - timedelta(days=days)).isoformat(),
+            "rating": 2, "text": "Hace ruido"}
+
+
+class ProductTests(unittest.TestCase):
+    def test_url_validation(self):
+        self.assertEqual(catalog_from_url("https://www.mercadolibre.cl/p/MLC123"), "MLC123")
+        self.assertEqual(catalog_from_url("https://articulo.mercadolibre.cl/MLC-123-_JM"), "MLC123")
+        with self.assertRaises(ValueError):
+            catalog_from_url("https://mercadolibre.cl.example.org/p/MLC123")
+
+    def test_windows_dedup_and_country(self):
+        rows = [fixture_review(1, 1), fixture_review(2, 30), fixture_review(3, 60),
+                fixture_review(4, 90), fixture_review(5, 2, "CO"), fixture_review(6, 3, None)]
+        rows.append(dict(rows[0], id="1"))
+        result = analyze("MLC123", [], rows, [], [], NOW)
+        self.assertEqual(result["counts_cl_30d"], [1, 1, 1])
+        self.assertEqual(result["momentum"], "no evaluable")
+        self.assertEqual(result["decision"], "En seguimiento")
+        self.assertEqual(result["complaints"]["ruido"], 3)
+        self.assertEqual(country(None), "Desconocido")
+        self.assertEqual(review_id(rows[0]["id"]), "1")
+
+    def test_verified_comparable_windows_only(self):
+        rows = [fixture_review(i, 1 if i < 30 else 31) for i in range(50)]
+        result = analyze("MLC123", [], rows, [], [], NOW)
+        self.assertEqual(result["momentum"], "no evaluable")
+        result = analyze("MLC123", [], rows, [], [], NOW,
+                         {"verified": True, "method": "fixture exhaustivo"})
+        self.assertEqual(result["momentum"], "favorable")
+
+    def test_missing_trends_not_zero(self):
+        self.assertEqual(trend_timing([], NOW)[0], "no evaluable")
+        self.assertEqual(inputs("products", "MLC123")["productUrls"],
+                         ["https://www.mercadolibre.cl/p/MLC123"])
+
+    def test_observed_momentum_never_validates_itself(self):
+        rows = [fixture_review(i, 1 if i < 10 else 31 if i < 18 else 61)
+                for i in range(24)]
+        result = analyze("MLC123", [], rows, [], [], NOW, observed_comparable=True)
+        self.assertEqual(result["counts_cl_30d"], [10, 8, 6])
+        self.assertEqual(result["momentum_status"], "observado provisional")
+        self.assertEqual(result["momentum_validated"], "no evaluable")
+        self.assertAlmostEqual(result["variation_observed_pct"][0], 25)
+        self.assertEqual(result["decision"], "En seguimiento")
+
+    def test_missing_comparable_sample_has_no_variation(self):
+        result = analyze("MLC123", [], [fixture_review(1, 1)], [], [], NOW)
+        self.assertEqual(result["variation_observed_pct"], ["no sé", "no sé"])
+        self.assertEqual(result["momentum_status"], "no evaluable")
+
+    def test_source_failure_is_partial(self):
+        with patch("agent.seed_pilot"), patch("agent.cached", return_value=None), \
+             patch("agent.verify_pricing", side_effect=ValueError("fixture sin servicio")):
+            catalog, data, limitations, used = collect(None, "fixture", "MLC123",
+                                                       "https://www.mercadolibre.cl/p/MLC123")
+        self.assertEqual(catalog, "MLC123")
+        self.assertFalse(data)
+        self.assertTrue(limitations)
+        self.assertFalse(used)
+
+
+if __name__ == "__main__":
+    unittest.main()
