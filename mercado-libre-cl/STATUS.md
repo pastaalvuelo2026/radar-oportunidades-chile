@@ -6,7 +6,7 @@
 - La ficha muestra ventanas y cifras redondeadas para visualización. Se conserva el momentum y la decisión originales.
 - Se identifican capturas reutilizadas cuando coinciden los IDs de fuente en investigaciones previas disponibles. La ausencia de evidencia deja el origen sin determinar.
 - Pruebas locales con fixtures y proveedor IA simulado: 53 aprobadas. `node --check public/app.js` y compilación Python correctos. Sin llamadas pagadas a IA ni Apify.
-- Pendiente verificar el despliegue y la visualización autenticada en producción. La prueba real del seguimiento del 26 de diciembre permanece pendiente y su programación no se modificó.
+- Vercel confirmó READY en producción para el commit `42619bed0764508fce3290c5aad89c8ca300012b`, despliegue `dpl_C8yMAiCYr5tDSqYWKRQaTgjJMQC9`, con alias de producción. El portal mostró el acceso privado.\n- Pendiente verificar la ficha y una conversación real desde una sesión autenticada. La prueba real del seguimiento del 26 de diciembre permanece pendiente y su programación no se modificó.
 
 # Estado del proyecto
 
