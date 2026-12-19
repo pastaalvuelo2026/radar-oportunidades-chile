@@ -10,6 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from agent import connect, run_research
 from category_agent import is_category_url, run_category, dry_run as category_dry_run
+from followup import run_followup
 
 
 class handler(BaseHTTPRequestHandler):
@@ -51,7 +52,9 @@ class handler(BaseHTTPRequestHandler):
             if not isinstance(payload, dict):
                 raise ValueError("Solicitud inválida")
             deadline = time.monotonic() + 260
-            if "run_id" in payload:
+            if "followup_of" in payload:
+                result = run_followup(payload["followup_of"], deadline, payload.get("dry_run") is True)
+            elif "run_id" in payload:
                 result = run_category(run_id=payload["run_id"], deadline=deadline)
             else:
                 url = payload["url"]
