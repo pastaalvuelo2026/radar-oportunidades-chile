@@ -1,5 +1,13 @@
 # Estado del proyecto
 
+## Compatibilidad del enriquecimiento — verificada el 19 de diciembre de 2026
+
+- Revisados `agent.py`, `analysis_product.py` y `schema.sql`. El motor sigue recibiendo únicamente publicaciones de su catálogo. La muestra directa permanece separada en `market_context`; no se incorpora a precios, vendedores, demanda o momentum del producto.
+- El motor reutiliza Trends histórico disponible. Las consultas nuevas por concepto quedan separadas, y el contexto de categoría nunca alimenta el timing del producto. La competencia por concepto utiliza claves propias y admite las claves anteriores sin invalidarlas.
+- Se creó la línea base metodológica `contexto-concepto-v1` en la investigación `5fb6dc18-19db-4460-b10d-5a8dcf9359d4` para los tres catálogos. El diagnóstico anterior sirve para comparar calidad de fuentes. Sus capturas no son comparables temporalmente con la nueva metodología.
+- La última repetición real completó los tres contextos con USD 0 adicionales y cero filas nuevas en raw_results. Evidencia resumida en `evidence/market_compatibility_20261219.json`.
+- 35 pruebas aprobadas. Se mantienen el esquema de cuatro tablas y el seguimiento programado del 26 de diciembre sin cambios.
+
 ## Mejora puntual — competencia y Trends Chile, 19 de diciembre de 2026
 
 - Desplegada en Vercel `dpl_Dd9PPTcfTZqEkbnp954JC84hMXC8`. Se conservan las cuatro tablas, RADAR/CONTROL y el disparador del 26 de diciembre.
