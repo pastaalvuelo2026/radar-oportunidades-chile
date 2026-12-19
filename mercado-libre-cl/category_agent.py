@@ -1,0 +1,448 @@
+"""Descubrimiento por categoría sobre el motor de productos existente."""
+import json
+import hashlib
+import re
+import time
+import unicodedata
+import uuid
+from datetime import datetime, timezone
+from urllib.parse import parse_qs, urlparse
+from urllib.request import urlopen
+
+import agent
+from analysis_product import analyze
+
+CATEGORY_SOURCES = ("category_ranking", "category_sample")
+FINALISTS = 5
+
+
+def is_category_url(url):
+    p = urlparse(url)
+    if re.search(r"/p/MLC\d+", p.path, re.I):
+        return False
+    return (p.hostname == "listado.mercadolibre.cl" or
+            p.path.startswith(("/c/", "/mas-vendidos/")) or
+            "_CategoryId_" in p.path or bool(set(parse_qs(p.query)) & {"categoryId", "category_id"}))
+
+
+def category_input(url):
+    p = urlparse(url)
+    if p.scheme != "https" or p.hostname not in {
+        "www.mercadolibre.cl", "mercadolibre.cl", "listado.mercadolibre.cl"
+    } or p.username or p.password:
+        raise ValueError("Se requiere un enlace HTTPS de categoría de Mercado Libre Chile")
+    if re.search(r"/p/MLC\d+", p.path, re.I):
+        raise ValueError("El enlace corresponde a un producto")
+    match = re.search(r"(?:/|_|^)(MLC\d+)(?:/|_|$)", p.path, re.I)
+    if not match:
+        for key in ("categoryId", "category_id"):
+            value = (parse_qs(p.query).get(key) or [""])[0]
+            if re.fullmatch(r"MLC\d+", value, re.I):
+                return value.upper(), []
+    if match:
+        return match.group(1).upper(), []
+    parts = [v for v in p.path.split("/") if v]
+    if p.hostname == "listado.mercadolibre.cl" or (parts and parts[0] == "c"):
+        parts = parts[1:] if parts and parts[0] == "c" else parts
+        parts = [v for v in parts if not v.startswith("_")]
+        if parts and len(parts) <= 8:
+            return None, parts
+    raise ValueError("No se pudo identificar la categoría del enlace")
+
+
+def slug(value):
+    value = unicodedata.normalize("NFKD", str(value)).encode("ascii", "ignore").decode().lower()
+    words = [w for w in re.findall(r"[a-z0-9]+", value) if w not in {"y", "de", "del", "para"}]
+    joined = "".join(words)
+    return "mascotas" if joined == "animalesmascotas" else joined
+
+
+def listing_url(url, category):
+    parsed = urlparse(url)
+    if parsed.hostname == "listado.mercadolibre.cl":
+        return "https://listado.mercadolibre.cl" + parsed.path
+    if parsed.path.startswith("/c/"):
+        return "https://listado.mercadolibre.cl/" + parsed.path.removeprefix("/c/")
+    with urlopen("https://api.mercadolibre.com/categories/" + category, timeout=15) as response:
+        path = json.load(response).get("path_from_root") or []
+    if not path:
+        raise ValueError("Categoría sin ruta oficial para el listado")
+    parts = []
+    for node in path:
+        name = unicodedata.normalize("NFKD", node["name"]).encode("ascii", "ignore").decode().lower()
+        words = [w for w in re.findall(r"[a-z0-9]+", name) if w not in {"y", "de", "del", "para"}]
+        part = "-".join(words)
+        if node["id"] == "MLC1071" and node["name"] == "Mascotas":
+            part = "animales-mascotas"
+        parts.append(part)
+    return "https://listado.mercadolibre.cl/" + "/".join(parts)
+
+
+def resolve_from_sample(url, payload):
+    from urllib.parse import unquote
+    _, parts = category_input(url)
+    wanted = [slug(unquote(p)) for p in parts if p not in ("nuevo", "usado")]
+    if not wanted:
+        raise ValueError("Ruta de categoría vacía")
+    checked = set()
+    for item in payload:
+        leaf = item.get("category_id")
+        if not isinstance(leaf, str) or not re.fullmatch(r"MLC\d+", leaf) or leaf in checked:
+            continue
+        checked.add(leaf)
+        with urlopen("https://api.mercadolibre.com/categories/" + leaf, timeout=15) as response:
+            path = json.load(response).get("path_from_root") or []
+        pos = 0
+        for node in path:
+            if pos < len(wanted) and slug(node["name"]) == wanted[pos]:
+                pos += 1
+                if pos == len(wanted) and re.fullmatch(r"MLC\d+", node["id"]):
+                    return node["id"]
+        if len(checked) >= 8:
+            break
+    raise ValueError("No se pudo verificar la categoría en el árbol oficial")
+
+
+def resolve_known_category(url):
+    """Raíces verificadas por el árbol oficial. Otras rutas usan la muestra."""
+    _, parts = category_input(url)
+    if not parts or slug(parts[0]) != "mascotas":
+        return None
+    current = "MLC1071"
+    for part in parts[1:]:
+        if part in ("nuevo", "usado"):
+            continue
+        with urlopen("https://api.mercadolibre.com/categories/" + current, timeout=15) as response:
+            children = json.load(response).get("children_categories") or []
+        matches = [c["id"] for c in children if slug(c["name"]) == slug(part)]
+        if len(matches) != 1:
+            return None
+        current = matches[0]
+    return current
+
+
+def bootstrap_category(db, run_id, url, provisional, deadline):
+    row = agent.cached(db, provisional, "category_sample")
+    if not row or not row["payload"]:
+        actor, cap, _ = agent.ACTORS["category_sample"]
+        agent.verify_pricing(actor)
+        agent.reserve(db, run_id, cap)
+        params = {"categories": [listing_url(url, provisional)], "site": "MLC",
+                  "maxResults": 50, "includeDetails": True}
+        run, payload = agent.extract(actor, params, cap, deadline)
+        cost = run.get("usageTotalUsd")
+        row = agent.save_raw(db, run_id, provisional, "category_sample", run["id"], payload,
+            agent.parse_date(run.get("finishedAt")) or datetime.now(timezone.utc), cost)
+        if cost is not None:
+            db.execute("""UPDATE research_runs SET reserved_usd=reserved_usd-%s,
+                cost_usd=cost_usd+%s WHERE id=%s""", (cap, cost, run_id))
+    category = resolve_from_sample(url, row["payload"])
+    db.execute("UPDATE raw_results SET catalog_id=%s WHERE id=%s", (category, row["id"]))
+    db.execute("UPDATE research_runs SET catalog_id=%s WHERE id=%s", (category, run_id))
+    return category
+
+
+def catalog_id(row):
+    value = row.get("productId") or row.get("product_id")
+    return value.upper() if isinstance(value, str) and re.fullmatch(r"MLC\d+", value, re.I) else None
+
+
+def sponsored(row):
+    return any(row.get(key) is True for key in ("isAd", "is_ad", "sponsored", "isSponsored"))
+
+
+def select_finalists(ranking, sample):
+    """Orden estable por ranking, señales observadas e ID; patrocinados excluidos."""
+    candidates = {}
+    for source, rows in (("ranking", ranking), ("search", sample)):
+        for row in rows:
+            if not isinstance(row, dict) or sponsored(row):
+                continue
+            catalog = catalog_id(row)
+            if not catalog:
+                continue
+            entry = candidates.setdefault(catalog, {"catalog": catalog, "ranking_position": None,
+                "search_position": None, "listing_position": None, "rating": None, "reviews_count": None, "rows": []})
+            position = row.get("position")
+            if isinstance(position, int) and position > 0:
+                field = ("ranking_position" if source == "ranking" else
+                         "search_position" if row.get("source") == "search" else "listing_position")
+                old = entry[field]
+                entry[field] = min(old, position) if old else position
+            for dest, keys in (("rating", ("rating",)), ("reviews_count", ("reviews_count", "reviewsCount"))):
+                for key in keys:
+                    value = row.get(key)
+                    if isinstance(value, (int, float)) and not isinstance(value, bool):
+                        entry[dest] = max(entry[dest], value) if entry[dest] is not None else value
+                        break
+            entry["rows"].append(row)
+    def priority(entry):
+        return (entry["ranking_position"] or float("inf"),
+                -(entry["reviews_count"] if entry["reviews_count"] is not None else -1),
+                -(entry["rating"] if entry["rating"] is not None else -1),
+                entry["search_position"] or entry["listing_position"] or float("inf"), entry["catalog"])
+    return sorted(candidates.values(), key=priority)[:FINALISTS]
+
+
+def ranking_for(entry, category):
+    if not entry["ranking_position"]:
+        return []
+    return [{"productId": entry["catalog"], "position": entry["ranking_position"],
+             "rankingCategoryId": category,
+             "soldText": next((r.get("soldText") for r in entry["rows"] if r.get("soldText")), None)}]
+
+
+def collect_category(db, run_id, category, url, deadline, previous_sources=()):
+    data, limitations, used = {}, [], []
+    plans = (
+        ("category_ranking", {"country": "CL", "mode": "best-sellers", "categoryIds": [category], "maxItems": 20}),
+        ("category_sample", None),
+    )
+    for kind, params in plans:
+        ref = next((x for x in previous_sources if x["source"] == kind), None)
+        row = (db.execute("SELECT * FROM raw_results WHERE source=%s AND actor_run_id=%s",
+                          (kind, ref["run_id"])).fetchone() if ref else agent.cached(db, category, kind))
+        # Una respuesta vacía no satisface el descubrimiento y no debe bloquear un reintento.
+        if row and not row["payload"]:
+            row = agent.cached(db, category, kind)
+            if row and not row["payload"]:
+                row = None
+        if not row:
+            if deadline and time.monotonic() > deadline - 35:
+                limitations.append(kind + ": tiempo insuficiente")
+                continue
+            actor, cap, _ = agent.ACTORS[kind]
+            reserved = False
+            try:
+                if kind == "category_sample":
+                    params = {"categories": [listing_url(url, category)], "site": "MLC",
+                              "maxResults": 50, "includeDetails": False}
+                agent.verify_pricing(actor)
+                agent.reserve(db, run_id, cap)
+                reserved = True
+                run, payload = agent.extract(actor, params, cap, deadline)
+                cost = run.get("usageTotalUsd")
+                row = agent.save_raw(db, run_id, category, kind, run["id"], payload,
+                    agent.parse_date(run.get("finishedAt")) or datetime.now(timezone.utc), cost)
+                if cost is not None:
+                    db.execute("""UPDATE research_runs SET reserved_usd=reserved_usd-%s,
+                        cost_usd=cost_usd+%s WHERE id=%s""", (cap, cost, run_id))
+                else:
+                    limitations.append(kind + ": costo pendiente, reserva retenida")
+                if not payload:
+                    limitations.append(kind + ": fuente sin publicaciones")
+            except Exception as exc:
+                limitations.append(kind + ": " + type(exc).__name__)
+                continue
+        data[kind] = row["payload"]
+        used.append({"source": kind, "run_id": row["actor_run_id"], "captured_at": str(row["captured_at"])})
+    return data, limitations, used
+
+
+def analyze_stored(db, catalog, data):
+    reviews = db.execute("SELECT data,raw_id FROM review_events WHERE catalog_id=%s", (catalog,)).fetchall()
+    review_data = [dict(x["data"], productId=x["data"].get("productId") or x["data"].get("object_id"))
+                   for x in reviews]
+    listings = db.execute("""SELECT data FROM listing_snapshots WHERE catalog_id=%s AND scope='publicación'
+                             ORDER BY captured_at DESC""", (catalog,)).fetchall()
+    unique = {}
+    for item in listings:
+        x = item["data"]
+        unique.setdefault(x.get("id"), x)
+    return analyze(catalog, list(unique.values()), review_data, data.get("ranking"), data.get("trends"),
+                   observed_comparable=bool(reviews and len({str(x["raw_id"]) for x in reviews}) == 1))
+
+
+def reconcile_failed_runs(db, run_id, results):
+    """Liquida reservas de actores fallidos solo con costo confirmado por Apify."""
+    receipts = []
+    for catalog, item in results.items():
+        for issue in item.get("limitations", []):
+            match = re.match(r"^(\w+): RuntimeError Ejecución sin completar: ([A-Za-z0-9]+) (TIMED-OUT|FAILED|ABORTED)", issue)
+            if not match or match.group(1) not in agent.ACTORS:
+                continue
+            kind, actor_run, _ = match.groups()
+            source = "receipt_" + kind
+            if db.execute("SELECT id FROM raw_results WHERE source=%s AND actor_run_id=%s",
+                          (source, actor_run)).fetchone():
+                continue
+            try:
+                run = agent.request("actor-runs/" + actor_run)["data"]
+                cost = run.get("usageTotalUsd")
+                if run["status"] not in ("TIMED-OUT", "FAILED", "ABORTED") or cost is None:
+                    continue
+                cap = agent.ACTORS[kind][1]
+                payload = {k: run.get(k) for k in ("id", "status", "startedAt", "finishedAt", "usageTotalUsd")}
+                # Inserción y liquidación se realizan en una sola sentencia.
+                db.execute("""WITH receipt AS (
+                    INSERT INTO raw_results(id,research_id,catalog_id,source,actor_run_id,captured_at,
+                        scope,certainty,cost_usd,payload)
+                    SELECT %s,%s,%s,%s,%s,now(),'ejecución fallida','costo informado',%s,%s::jsonb
+                    FROM research_runs WHERE id=%s AND reserved_usd >= %s
+                    ON CONFLICT (source,actor_run_id) DO NOTHING RETURNING id
+                ) UPDATE research_runs SET reserved_usd=reserved_usd-%s::numeric,
+                    cost_usd=cost_usd+%s::numeric WHERE id=%s AND EXISTS (SELECT 1 FROM receipt)""",
+                    (uuid.uuid4(), run_id, catalog, source, actor_run, cost, json.dumps([payload]),
+                     run_id, cap, cap, cost, run_id))
+                receipts.append({"run_id": actor_run, "cost_usd": cost})
+            except Exception:
+                # La reserva sigue vigente mientras no se confirme el costo.
+                continue
+    return receipts
+
+
+def run_category(url=None, run_id=None, deadline=None):
+    with agent.connect() as db:
+        agent.initialize(db)
+        agent.seed_known_costs(db)
+        if run_id:
+            run_id = uuid.UUID(str(run_id))
+            row = db.execute("SELECT * FROM research_runs WHERE id=%s", (run_id,)).fetchone()
+            if not row or row["details"].get("kind") != "category":
+                raise ValueError("Investigación de categoría inexistente")
+            url, category = row["url"], row["catalog_id"]
+            claimed = db.execute("""UPDATE research_runs SET status='running',
+                details=jsonb_set(details,'{lease_until}',to_jsonb((now()+interval '300 seconds')::text))
+                WHERE id=%s AND (status <> 'running' OR
+                  coalesce((details->>'lease_until')::timestamptz, 'epoch') < now()) RETURNING id""",
+                (run_id,)).fetchone()
+            if not claimed:
+                return {"run_id": str(run_id), "technical_status": "running", "retry": True}
+        else:
+            category, _ = category_input(url)
+            if not category:
+                category = resolve_known_category(url)
+            if not category:
+                known = db.execute("""SELECT catalog_id FROM research_runs WHERE url=%s
+                    AND details->>'kind'='category' AND catalog_id LIKE 'MLC%%'
+                    ORDER BY started_at DESC LIMIT 1""", (url,)).fetchone()
+                category = known["catalog_id"] if known else "url:" + hashlib.sha256(url.encode()).hexdigest()
+            prior = db.execute("""SELECT id,status FROM research_runs WHERE catalog_id=%s
+                AND details->>'kind'='category'
+                AND started_at > now()-interval '24 hours' ORDER BY started_at DESC LIMIT 1""",
+                (category,)).fetchone()
+            if prior and prior["status"] in ("running", "partial"):
+                return run_category(run_id=prior["id"], deadline=deadline)
+            run_id = uuid.uuid4()
+            db.execute("""INSERT INTO research_runs(id,catalog_id,url,status,details)
+                VALUES (%s,%s,%s,'running',%s::jsonb)""",
+                (run_id, category, url, json.dumps({"kind": "category", "lease_until":
+                  datetime.fromtimestamp(datetime.now(timezone.utc).timestamp() + 300, timezone.utc).isoformat()})))
+        previous = db.execute("SELECT details FROM research_runs WHERE id=%s", (run_id,)).fetchone()["details"]
+        try:
+            if category.startswith("url:"):
+                category = bootstrap_category(db, run_id, url, category, deadline)
+            receipts = previous.get("receipts", []) + reconcile_failed_runs(db, run_id, previous.get("results", {}))
+            data, limitations, used = collect_category(db, run_id, category, url, deadline, previous.get("sources", []))
+            finalists = select_finalists(data.get("category_ranking", []), data.get("category_sample", []))
+            if not finalists:
+                limitations.append("Sin catálogos identificados en las fuentes disponibles")
+            old_sources = {(x["source"], x["run_id"]) for x in previous.get("sources", [])}
+            new_sources = {(x["source"], x["run_id"]) for x in used}
+            results = previous.get("results", {}) if old_sources == new_sources else {}
+            for entry in finalists:
+                catalog = entry["catalog"]
+                if catalog in results and not results[catalog].get("limitations"):
+                    continue
+                if deadline and time.monotonic() > deadline - 40:
+                    limitations.append("Tiempo insuficiente para completar finalistas; recuperar por ID")
+                    break
+                product_url = "https://www.mercadolibre.cl/p/" + catalog
+                resolved, sources, issues, product_used = agent.collect(
+                    db, run_id, catalog, product_url, deadline, ranking_override=ranking_for(entry, category))
+                if resolved != catalog:
+                    issues.append("Identidad de catálogo distinta de la seleccionada")
+                result = analyze_stored(db, resolved, sources)
+                result["category"] = category
+                result["search_position"] = entry["search_position"]
+                result["listing_position"] = entry["listing_position"]
+                full = [x.get("is_full") if isinstance(x.get("is_full"), bool)
+                        else x.get("shipping_logistic_type") == "fulfillment"
+                        for x in sources.get("products", [])
+                        if isinstance(x.get("is_full"), bool) or x.get("shipping_logistic_type")]
+                result["full_observed"] = any(full) if full else "no sé"
+                sellers = {}
+                for row in entry["rows"]:
+                    seller = row.get("sellerId") or row.get("seller_id") or row.get("sellerName") or row.get("seller_name")
+                    listing = row.get("itemId") or row.get("id")
+                    if seller and listing:
+                        sellers.setdefault(str(seller), set()).add(str(listing))
+                total = sum(len(v) for v in sellers.values())
+                result["sample_concentration"] = ({"sellers": len(sellers), "listings": total,
+                    "largest_share_observed_pct": round(max(map(len, sellers.values())) / total * 100, 2)}
+                    if total else "no sé")
+                cost_row = db.execute("""SELECT coalesce(sum(cost_usd),0) AS cost FROM raw_results
+                    WHERE research_id=%s AND catalog_id=%s""", (run_id, resolved)).fetchone()
+                if not any("Tiempo insuficiente" in issue or "TimeoutError" in issue for issue in issues):
+                    results[catalog] = {"analysis": result, "limitations": issues, "sources": product_used,
+                                        "cost_usd": float(cost_row["cost"])}
+                else:
+                    limitations.append("Tiempo insuficiente para " + catalog + "; recuperar por ID")
+                details = {"kind": "category", "category": category, "results": results, "receipts": receipts,
+                    "finalists": [e["catalog"] for e in finalists], "limitations": limitations,
+                    "sources": used, "lease_until": previous.get("lease_until")}
+                db.execute("UPDATE research_runs SET details=%s::jsonb WHERE id=%s",
+                           (json.dumps(details, ensure_ascii=False), run_id))
+                if catalog not in results:
+                    break
+            cost = db.execute("SELECT cost_usd,reserved_usd FROM research_runs WHERE id=%s", (run_id,)).fetchone()
+            for catalog, item in results.items():
+                radar, _ = agent.sheet_rows(catalog, "https://www.mercadolibre.cl/p/" + catalog,
+                    {}, item["analysis"], run_id, item["sources"], item["limitations"], 0)
+                radar += [category, item["analysis"].get("search_position") or "no sé",
+                          item["analysis"].get("full_observed", "no sé"),
+                          json.dumps(item["analysis"].get("sample_concentration"), ensure_ascii=False),
+                          item.get("cost_usd", "no sé"), item["analysis"].get("listing_position") or "no sé",
+                          item["analysis"].get("momentum_observed", "no sé"),
+                          item["analysis"].get("momentum_validated", "no sé"),
+                          json.dumps(item["analysis"].get("daily_observed"), ensure_ascii=False),
+                          json.dumps(item["analysis"].get("weekly_observed"), ensure_ascii=False)]
+                try:
+                    agent.publish(radar, [str(run_id), datetime.now(timezone.utc).isoformat(),
+                        json.dumps(used), float(cost["cost_usd"]), "categoría",
+                        "; ".join(limitations), "Pendiente"])
+                except Exception as exc:
+                    limitations.append("Google Sheets: " + type(exc).__name__)
+                    break
+            if not results:
+                try:
+                    agent.publish(None, [str(run_id), datetime.now(timezone.utc).isoformat(),
+                        json.dumps(used), float(cost["cost_usd"]), "categoría parcial",
+                        "; ".join(limitations), "Pendiente"])
+                except Exception as exc:
+                    limitations.append("Google Sheets: " + type(exc).__name__)
+            complete = (len(results) == len(finalists) and bool(finalists) and not limitations
+                        and all(not x["limitations"] for x in results.values()))
+            status = "complete" if complete else "partial"
+            details = {"kind": "category", "category": category, "results": results, "receipts": receipts,
+                "finalists": [e["catalog"] for e in finalists], "limitations": limitations, "sources": used}
+            db.execute("""UPDATE research_runs SET status=%s,finished_at=now(),details=%s::jsonb WHERE id=%s""",
+                       (status, json.dumps(details, ensure_ascii=False), run_id))
+            return {"run_id": str(run_id), "category": category, "technical_status": status,
+                "finalists": list(results), "cost_usd": str(cost["cost_usd"]),
+                "reserved_usd": str(cost["reserved_usd"]), "limitations": limitations}
+        except Exception as exc:
+            db.execute("""UPDATE research_runs SET status='partial',finished_at=now(),
+                details=jsonb_set(details,'{error_type}',to_jsonb(%s::text)) WHERE id=%s""",
+                (type(exc).__name__, run_id))
+            return {"run_id": str(run_id), "technical_status": "partial", "error": type(exc).__name__,
+                    "limitations": ["Recuperar por ID cuando la fuente esté disponible"]}
+
+
+def dry_run(url):
+    category, parts = category_input(url)
+    if not category:
+        category = resolve_known_category(url)
+    hits = {}
+    import os
+    if category and os.environ.get("DATABASE_URL"):
+        with agent.connect() as db:
+            for kind in CATEGORY_SOURCES:
+                row = agent.cached(db, category, kind)
+                hits[kind] = bool(row and row["payload"])
+    return {"category": category or "pendiente de resolución", "path": parts,
+            "category_sources": [{"actor": agent.ACTORS[k][0], "cache": hits.get(k, "no sé"),
+                                  "maxTotalChargeUsd": 0 if hits.get(k) else agent.ACTORS[k][1]}
+                                 for k in CATEGORY_SOURCES],
+            "max_finalists": FINALISTS, "shared_max_usd": agent.RUN_CAP, "monthly_cap": agent.MONTH_CAP,
+            "network_extractions": False, "note": "Si falta ID, se verifica con una muestra Omkar y el árbol oficial. El límite compartido incluye finalistas."}
