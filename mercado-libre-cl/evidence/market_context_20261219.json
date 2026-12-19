@@ -1,0 +1,850 @@
+{
+  "results": {
+    "MLC27236999": {
+      "before": {
+        "note": "Captura previa de búsqueda por título, hasta 10 resultados; alcance distinto.",
+        "trends": [
+          {
+            "days": 365,
+            "scope": "concepto anterior",
+            "points": 0,
+            "keyword": "Maquina Corta Pelo Mascotas Perro",
+            "direction": "no evaluable",
+            "span_days": 0,
+            "confidence": "insuficiente",
+            "points_total": 0,
+            "valid_fraction_pct": "no sé",
+            "change_relative_pct": null
+          },
+          {
+            "days": 90,
+            "scope": "concepto anterior",
+            "points": 0,
+            "keyword": "Maquina Corta Pelo Mascotas Perro",
+            "direction": "no evaluable",
+            "span_days": 0,
+            "confidence": "insuficiente",
+            "points_total": 0,
+            "valid_fraction_pct": "no sé",
+            "change_relative_pct": null
+          }
+        ],
+        "direct_competition": {
+          "full": {
+            "pct": 14.29,
+            "known": 7
+          },
+          "max_clp": 29990,
+          "min_clp": 5640,
+          "top1_pct": "no sé",
+          "top3_pct": "no sé",
+          "sponsored": {
+            "pct": 0,
+            "known": 7
+          },
+          "median_clp": 15395,
+          "prices_known": 7,
+          "publications": 7,
+          "unique_sellers": "no sé",
+          "names_without_id": {
+            "scope": "nombres observados sin ID, identidad provisional",
+            "distinct": 4,
+            "publications": 5
+          },
+          "seller_coverage_pct": 0,
+          "concentration_denominator": "publicaciones con vendedor identificado"
+        }
+      },
+      "status": "observado",
+      "trends": [
+        {
+          "days": 365,
+          "scope": "concepto",
+          "points": 0,
+          "country": "CL",
+          "keyword": "Cortadora de pelo para mascotas",
+          "direction": "no evaluable",
+          "span_days": 0,
+          "confidence": "insuficiente",
+          "points_total": 0,
+          "valid_fraction_pct": "no sé",
+          "change_relative_pct": null
+        },
+        {
+          "days": 90,
+          "scope": "concepto",
+          "points": 0,
+          "country": "CL",
+          "keyword": "Cortadora de pelo para mascotas",
+          "direction": "no evaluable",
+          "span_days": 0,
+          "confidence": "insuficiente",
+          "points_total": 0,
+          "valid_fraction_pct": "no sé",
+          "change_relative_pct": null
+        },
+        {
+          "days": 90,
+          "scope": "concepto",
+          "points": 0,
+          "country": "CL",
+          "keyword": "máquina para cortar pelo de perros",
+          "direction": "no evaluable",
+          "span_days": 0,
+          "confidence": "insuficiente",
+          "points_total": 0,
+          "valid_fraction_pct": "no sé",
+          "change_relative_pct": null
+        },
+        {
+          "days": 365,
+          "scope": "concepto",
+          "points": 2,
+          "country": "CL",
+          "keyword": "cortadora de pelo para perros",
+          "direction": "no evaluable",
+          "span_days": 7,
+          "confidence": "insuficiente",
+          "points_total": 53,
+          "valid_fraction_pct": 3.77,
+          "change_relative_pct": null
+        },
+        {
+          "days": 365,
+          "scope": "concepto",
+          "points": 2,
+          "country": "CL",
+          "keyword": "máquina para cortar pelo de perros",
+          "direction": "no evaluable",
+          "span_days": 7,
+          "confidence": "insuficiente",
+          "points_total": 53,
+          "valid_fraction_pct": 3.77,
+          "change_relative_pct": null
+        },
+        {
+          "days": 90,
+          "scope": "concepto",
+          "points": 2,
+          "country": "CL",
+          "keyword": "cortadora de pelo para perros",
+          "direction": "no evaluable",
+          "span_days": 1,
+          "confidence": "insuficiente",
+          "points_total": 92,
+          "valid_fraction_pct": 2.17,
+          "change_relative_pct": null
+        },
+        {
+          "days": 365,
+          "scope": "categoría",
+          "points": 52,
+          "country": "CL",
+          "keyword": "peluquería canina",
+          "direction": "estable",
+          "span_days": 357,
+          "confidence": "baja",
+          "points_total": 53,
+          "valid_fraction_pct": 98.11,
+          "change_relative_pct": 5.82
+        },
+        {
+          "days": 90,
+          "scope": "categoría",
+          "points": 16,
+          "country": "CL",
+          "keyword": "peluquería canina",
+          "direction": "no evaluable",
+          "span_days": 71,
+          "confidence": "insuficiente",
+          "points_total": 92,
+          "valid_fraction_pct": 17.39,
+          "change_relative_pct": null
+        }
+      ],
+      "catalog": "MLC27236999",
+      "concept": "cortadora-pelo-mascotas",
+      "sources": [
+        {
+          "reused": true,
+          "source": "market_search",
+          "captured_at": "2026-12-19 10:43:27.546000+00:00",
+          "actor_run_id": "lkyHZoLG9PiWtbMX5"
+        },
+        {
+          "reused": true,
+          "source": "market_search",
+          "captured_at": "2026-12-19 10:43:35.295000+00:00",
+          "actor_run_id": "3qTW20H1Hg9VK4qE2"
+        },
+        {
+          "reused": true,
+          "source": "market_details",
+          "captured_at": "2026-12-19 10:48:02.260000+00:00",
+          "actor_run_id": "JfXl5GoOveOAMHgeS"
+        },
+        {
+          "reused": true,
+          "source": "trends",
+          "actor_run_id": "yeiefuu1k4DWNe0hs"
+        },
+        {
+          "reused": true,
+          "source": "trends",
+          "actor_run_id": "yeiefuu1k4DWNe0hs"
+        },
+        {
+          "reused": true,
+          "source": "concept_trends",
+          "captured_at": "2026-12-19 10:44:07.070000+00:00",
+          "actor_run_id": "bUATOdYU9JpqMUCoc"
+        },
+        {
+          "reused": true,
+          "source": "concept_trends",
+          "captured_at": "2026-12-19 10:44:37.020000+00:00",
+          "actor_run_id": "ifecxD3W5lXGF0ZXy"
+        }
+      ],
+      "captured_at": "2026-12-19T10:51:53.636333+00:00",
+      "limitations": [],
+      "sample_target": "30 a 50 publicaciones comparables",
+      "sample_sufficient": true,
+      "direct_competition": {
+        "full": {
+          "pct": 16.67,
+          "known": 42
+        },
+        "max_clp": 89990,
+        "min_clp": 5640,
+        "top1_pct": 6.98,
+        "top3_pct": 16.28,
+        "sponsored": {
+          "pct": 0,
+          "known": 43
+        },
+        "median_clp": 17565,
+        "prices_known": 43,
+        "publications": 43,
+        "unique_sellers": 37,
+        "names_without_id": {
+          "scope": "nombres observados sin ID, identidad provisional",
+          "distinct": "no sé",
+          "publications": 0
+        },
+        "seller_coverage_pct": 100,
+        "concentration_denominator": "publicaciones con vendedor identificado"
+      },
+      "catalog_competition": {
+        "full": {
+          "pct": 0,
+          "known": 1
+        },
+        "scope": "catálogo, capturas de hasta 7 días",
+        "max_clp": 24990,
+        "min_clp": 24990,
+        "top1_pct": 100,
+        "top3_pct": 100,
+        "sponsored": {
+          "pct": 0,
+          "known": 1
+        },
+        "median_clp": 24990,
+        "prices_known": 1,
+        "publications": 1,
+        "unique_sellers": 1,
+        "names_without_id": {
+          "scope": "nombres observados sin ID, identidad provisional",
+          "distinct": "no sé",
+          "publications": 0
+        },
+        "seller_coverage_pct": 100,
+        "concentration_denominator": "publicaciones con vendedor identificado"
+      }
+    },
+    "MLC49040540": {
+      "before": {
+        "note": "Captura previa de búsqueda por título, hasta 10 resultados; alcance distinto.",
+        "trends": [
+          {
+            "days": 365,
+            "scope": "concepto anterior",
+            "points": 0,
+            "keyword": "Cortadora de pelo para mascotas",
+            "direction": "no evaluable",
+            "span_days": 0,
+            "confidence": "insuficiente",
+            "points_total": 0,
+            "valid_fraction_pct": "no sé",
+            "change_relative_pct": null
+          },
+          {
+            "days": 90,
+            "scope": "concepto anterior",
+            "points": 0,
+            "keyword": "Cortadora de pelo para mascotas",
+            "direction": "no evaluable",
+            "span_days": 0,
+            "confidence": "insuficiente",
+            "points_total": 0,
+            "valid_fraction_pct": "no sé",
+            "change_relative_pct": null
+          }
+        ],
+        "direct_competition": {
+          "full": {
+            "pct": 0,
+            "known": 3
+          },
+          "max_clp": 29990,
+          "min_clp": 5880,
+          "top1_pct": "no sé",
+          "top3_pct": "no sé",
+          "sponsored": {
+            "pct": 0,
+            "known": 3
+          },
+          "median_clp": 24990,
+          "prices_known": 3,
+          "publications": 3,
+          "unique_sellers": "no sé",
+          "names_without_id": {
+            "scope": "nombres observados sin ID, identidad provisional",
+            "distinct": 1,
+            "publications": 2
+          },
+          "seller_coverage_pct": 0,
+          "concentration_denominator": "publicaciones con vendedor identificado"
+        }
+      },
+      "status": "observado",
+      "trends": [
+        {
+          "days": 365,
+          "scope": "concepto",
+          "points": 0,
+          "country": "CL",
+          "keyword": "Cortadora de pelo para mascotas",
+          "direction": "no evaluable",
+          "span_days": 0,
+          "confidence": "insuficiente",
+          "points_total": 0,
+          "valid_fraction_pct": "no sé",
+          "change_relative_pct": null
+        },
+        {
+          "days": 90,
+          "scope": "concepto",
+          "points": 0,
+          "country": "CL",
+          "keyword": "Cortadora de pelo para mascotas",
+          "direction": "no evaluable",
+          "span_days": 0,
+          "confidence": "insuficiente",
+          "points_total": 0,
+          "valid_fraction_pct": "no sé",
+          "change_relative_pct": null
+        },
+        {
+          "days": 90,
+          "scope": "concepto",
+          "points": 0,
+          "country": "CL",
+          "keyword": "máquina para cortar pelo de perros",
+          "direction": "no evaluable",
+          "span_days": 0,
+          "confidence": "insuficiente",
+          "points_total": 0,
+          "valid_fraction_pct": "no sé",
+          "change_relative_pct": null
+        },
+        {
+          "days": 365,
+          "scope": "concepto",
+          "points": 2,
+          "country": "CL",
+          "keyword": "cortadora de pelo para perros",
+          "direction": "no evaluable",
+          "span_days": 7,
+          "confidence": "insuficiente",
+          "points_total": 53,
+          "valid_fraction_pct": 3.77,
+          "change_relative_pct": null
+        },
+        {
+          "days": 365,
+          "scope": "concepto",
+          "points": 2,
+          "country": "CL",
+          "keyword": "máquina para cortar pelo de perros",
+          "direction": "no evaluable",
+          "span_days": 7,
+          "confidence": "insuficiente",
+          "points_total": 53,
+          "valid_fraction_pct": 3.77,
+          "change_relative_pct": null
+        },
+        {
+          "days": 90,
+          "scope": "concepto",
+          "points": 2,
+          "country": "CL",
+          "keyword": "cortadora de pelo para perros",
+          "direction": "no evaluable",
+          "span_days": 1,
+          "confidence": "insuficiente",
+          "points_total": 92,
+          "valid_fraction_pct": 2.17,
+          "change_relative_pct": null
+        },
+        {
+          "days": 365,
+          "scope": "categoría",
+          "points": 52,
+          "country": "CL",
+          "keyword": "peluquería canina",
+          "direction": "estable",
+          "span_days": 357,
+          "confidence": "baja",
+          "points_total": 53,
+          "valid_fraction_pct": 98.11,
+          "change_relative_pct": 5.82
+        },
+        {
+          "days": 90,
+          "scope": "categoría",
+          "points": 16,
+          "country": "CL",
+          "keyword": "peluquería canina",
+          "direction": "no evaluable",
+          "span_days": 71,
+          "confidence": "insuficiente",
+          "points_total": 92,
+          "valid_fraction_pct": 17.39,
+          "change_relative_pct": null
+        }
+      ],
+      "catalog": "MLC49040540",
+      "concept": "cortadora-pelo-mascotas",
+      "sources": [
+        {
+          "reused": true,
+          "source": "market_search",
+          "actor_run_id": "lkyHZoLG9PiWtbMX5"
+        },
+        {
+          "reused": true,
+          "source": "market_search",
+          "actor_run_id": "3qTW20H1Hg9VK4qE2"
+        },
+        {
+          "reused": true,
+          "source": "market_details",
+          "actor_run_id": "JfXl5GoOveOAMHgeS"
+        },
+        {
+          "reused": true,
+          "source": "trends",
+          "actor_run_id": "yeiefuu1k4DWNe0hs"
+        },
+        {
+          "reused": true,
+          "source": "trends",
+          "actor_run_id": "yeiefuu1k4DWNe0hs"
+        },
+        {
+          "reused": true,
+          "source": "concept_trends",
+          "actor_run_id": "bUATOdYU9JpqMUCoc"
+        },
+        {
+          "reused": true,
+          "source": "concept_trends",
+          "actor_run_id": "ifecxD3W5lXGF0ZXy"
+        }
+      ],
+      "captured_at": "2026-12-19T10:51:55.820491+00:00",
+      "limitations": [],
+      "sample_target": "30 a 50 publicaciones comparables",
+      "sample_sufficient": true,
+      "direct_competition": {
+        "full": {
+          "pct": 16.67,
+          "known": 42
+        },
+        "max_clp": 89990,
+        "min_clp": 5640,
+        "top1_pct": 6.98,
+        "top3_pct": 16.28,
+        "sponsored": {
+          "pct": 0,
+          "known": 43
+        },
+        "median_clp": 17565,
+        "prices_known": 43,
+        "publications": 43,
+        "unique_sellers": 37,
+        "names_without_id": {
+          "scope": "nombres observados sin ID, identidad provisional",
+          "distinct": "no sé",
+          "publications": 0
+        },
+        "seller_coverage_pct": 100,
+        "concentration_denominator": "publicaciones con vendedor identificado"
+      },
+      "catalog_competition": {
+        "full": {
+          "pct": "no sé",
+          "known": 0
+        },
+        "scope": "catálogo, capturas de hasta 7 días",
+        "max_clp": 18990,
+        "min_clp": 18990,
+        "top1_pct": 100,
+        "top3_pct": 100,
+        "sponsored": {
+          "pct": "no sé",
+          "known": 0
+        },
+        "median_clp": 18990,
+        "prices_known": 1,
+        "publications": 1,
+        "unique_sellers": 1,
+        "names_without_id": {
+          "scope": "nombres observados sin ID, identidad provisional",
+          "distinct": "no sé",
+          "publications": 0
+        },
+        "seller_coverage_pct": 100,
+        "concentration_denominator": "publicaciones con vendedor identificado"
+      }
+    },
+    "MLC59015271": {
+      "before": {
+        "note": "Captura previa de búsqueda por título, hasta 10 resultados; alcance distinto.",
+        "trends": [
+          {
+            "days": 90,
+            "scope": "concepto anterior",
+            "points": 0,
+            "keyword": "Maquina Corta Pelo Perros Cortadora",
+            "direction": "no evaluable",
+            "span_days": 0,
+            "confidence": "insuficiente",
+            "points_total": 0,
+            "valid_fraction_pct": "no sé",
+            "change_relative_pct": null
+          },
+          {
+            "days": 365,
+            "scope": "concepto anterior",
+            "points": 0,
+            "keyword": "Maquina Corta Pelo Perros Cortadora",
+            "direction": "no evaluable",
+            "span_days": 0,
+            "confidence": "insuficiente",
+            "points_total": 0,
+            "valid_fraction_pct": "no sé",
+            "change_relative_pct": null
+          }
+        ],
+        "direct_competition": {
+          "full": {
+            "pct": 10,
+            "known": 10
+          },
+          "max_clp": 34219,
+          "min_clp": 5640,
+          "top1_pct": "no sé",
+          "top3_pct": "no sé",
+          "sponsored": {
+            "pct": 0,
+            "known": 10
+          },
+          "median_clp": 17687.5,
+          "prices_known": 10,
+          "publications": 10,
+          "unique_sellers": "no sé",
+          "names_without_id": {
+            "scope": "nombres observados sin ID, identidad provisional",
+            "distinct": 5,
+            "publications": 5
+          },
+          "seller_coverage_pct": 0,
+          "concentration_denominator": "publicaciones con vendedor identificado"
+        }
+      },
+      "status": "observado",
+      "trends": [
+        {
+          "days": 365,
+          "scope": "concepto",
+          "points": 0,
+          "country": "CL",
+          "keyword": "Cortadora de pelo para mascotas",
+          "direction": "no evaluable",
+          "span_days": 0,
+          "confidence": "insuficiente",
+          "points_total": 0,
+          "valid_fraction_pct": "no sé",
+          "change_relative_pct": null
+        },
+        {
+          "days": 90,
+          "scope": "concepto",
+          "points": 0,
+          "country": "CL",
+          "keyword": "Cortadora de pelo para mascotas",
+          "direction": "no evaluable",
+          "span_days": 0,
+          "confidence": "insuficiente",
+          "points_total": 0,
+          "valid_fraction_pct": "no sé",
+          "change_relative_pct": null
+        },
+        {
+          "days": 90,
+          "scope": "concepto",
+          "points": 0,
+          "country": "CL",
+          "keyword": "máquina para cortar pelo de perros",
+          "direction": "no evaluable",
+          "span_days": 0,
+          "confidence": "insuficiente",
+          "points_total": 0,
+          "valid_fraction_pct": "no sé",
+          "change_relative_pct": null
+        },
+        {
+          "days": 365,
+          "scope": "concepto",
+          "points": 2,
+          "country": "CL",
+          "keyword": "cortadora de pelo para perros",
+          "direction": "no evaluable",
+          "span_days": 7,
+          "confidence": "insuficiente",
+          "points_total": 53,
+          "valid_fraction_pct": 3.77,
+          "change_relative_pct": null
+        },
+        {
+          "days": 365,
+          "scope": "concepto",
+          "points": 2,
+          "country": "CL",
+          "keyword": "máquina para cortar pelo de perros",
+          "direction": "no evaluable",
+          "span_days": 7,
+          "confidence": "insuficiente",
+          "points_total": 53,
+          "valid_fraction_pct": 3.77,
+          "change_relative_pct": null
+        },
+        {
+          "days": 90,
+          "scope": "concepto",
+          "points": 2,
+          "country": "CL",
+          "keyword": "cortadora de pelo para perros",
+          "direction": "no evaluable",
+          "span_days": 1,
+          "confidence": "insuficiente",
+          "points_total": 92,
+          "valid_fraction_pct": 2.17,
+          "change_relative_pct": null
+        },
+        {
+          "days": 365,
+          "scope": "categoría",
+          "points": 52,
+          "country": "CL",
+          "keyword": "peluquería canina",
+          "direction": "estable",
+          "span_days": 357,
+          "confidence": "baja",
+          "points_total": 53,
+          "valid_fraction_pct": 98.11,
+          "change_relative_pct": 5.82
+        },
+        {
+          "days": 90,
+          "scope": "categoría",
+          "points": 16,
+          "country": "CL",
+          "keyword": "peluquería canina",
+          "direction": "no evaluable",
+          "span_days": 71,
+          "confidence": "insuficiente",
+          "points_total": 92,
+          "valid_fraction_pct": 17.39,
+          "change_relative_pct": null
+        }
+      ],
+      "catalog": "MLC59015271",
+      "concept": "cortadora-pelo-mascotas",
+      "sources": [
+        {
+          "reused": true,
+          "source": "market_search",
+          "actor_run_id": "lkyHZoLG9PiWtbMX5"
+        },
+        {
+          "reused": true,
+          "source": "market_search",
+          "actor_run_id": "3qTW20H1Hg9VK4qE2"
+        },
+        {
+          "reused": true,
+          "source": "market_details",
+          "actor_run_id": "JfXl5GoOveOAMHgeS"
+        },
+        {
+          "reused": true,
+          "source": "trends",
+          "actor_run_id": "yeiefuu1k4DWNe0hs"
+        },
+        {
+          "reused": true,
+          "source": "trends",
+          "actor_run_id": "yeiefuu1k4DWNe0hs"
+        },
+        {
+          "reused": true,
+          "source": "concept_trends",
+          "actor_run_id": "bUATOdYU9JpqMUCoc"
+        },
+        {
+          "reused": true,
+          "source": "concept_trends",
+          "actor_run_id": "ifecxD3W5lXGF0ZXy"
+        }
+      ],
+      "captured_at": "2026-12-19T10:51:58.115019+00:00",
+      "limitations": [],
+      "sample_target": "30 a 50 publicaciones comparables",
+      "sample_sufficient": true,
+      "direct_competition": {
+        "full": {
+          "pct": 16.67,
+          "known": 42
+        },
+        "max_clp": 89990,
+        "min_clp": 5640,
+        "top1_pct": 6.98,
+        "top3_pct": 16.28,
+        "sponsored": {
+          "pct": 0,
+          "known": 43
+        },
+        "median_clp": 17565,
+        "prices_known": 43,
+        "publications": 43,
+        "unique_sellers": 37,
+        "names_without_id": {
+          "scope": "nombres observados sin ID, identidad provisional",
+          "distinct": "no sé",
+          "publications": 0
+        },
+        "seller_coverage_pct": 100,
+        "concentration_denominator": "publicaciones con vendedor identificado"
+      },
+      "catalog_competition": {
+        "full": {
+          "pct": 0,
+          "known": 1
+        },
+        "scope": "catálogo, capturas de hasta 7 días",
+        "max_clp": 7683,
+        "min_clp": 7683,
+        "top1_pct": 100,
+        "top3_pct": 100,
+        "sponsored": {
+          "pct": 0,
+          "known": 1
+        },
+        "median_clp": 7683,
+        "prices_known": 1,
+        "publications": 1,
+        "unique_sellers": 1,
+        "names_without_id": {
+          "scope": "nombres observados sin ID, identidad provisional",
+          "distinct": "no sé",
+          "publications": 0
+        },
+        "seller_coverage_pct": 100,
+        "concentration_denominator": "publicaciones con vendedor identificado"
+      }
+    }
+  },
+  "checked_at": "2026-12-19T10:53:52.965778+00:00",
+  "baseline_id": "036bb135-cd51-4256-8bad-c707bbb79c37",
+  "monthly_usd": 0.9443,
+  "raw_evidence": [
+    {
+      "items": 50,
+      "source": "market_search",
+      "cost_usd": 0.00005,
+      "captured_at": "2026-12-19T10:43:27.546+00:00",
+      "actor_run_id": "lkyHZoLG9PiWtbMX5"
+    },
+    {
+      "items": 50,
+      "source": "market_search",
+      "cost_usd": 0,
+      "captured_at": "2026-12-19T10:43:35.295+00:00",
+      "actor_run_id": "3qTW20H1Hg9VK4qE2"
+    },
+    {
+      "items": 4,
+      "source": "concept_trends",
+      "cost_usd": 0.00005,
+      "captured_at": "2026-12-19T10:44:07.07+00:00",
+      "actor_run_id": "bUATOdYU9JpqMUCoc"
+    },
+    {
+      "items": 2,
+      "source": "concept_trends",
+      "cost_usd": 0.00005,
+      "captured_at": "2026-12-19T10:44:37.02+00:00",
+      "actor_run_id": "ifecxD3W5lXGF0ZXy"
+    },
+    {
+      "items": 43,
+      "source": "market_details",
+      "cost_usd": 0.09365,
+      "captured_at": "2026-12-19T10:48:02.26+00:00",
+      "actor_run_id": "JfXl5GoOveOAMHgeS"
+    }
+  ],
+  "validation_runs": [
+    {
+      "id": "2e1df6e8-2dc6-4778-8dcd-a3fb4fa0642b",
+      "status": "complete",
+      "cost_usd": 0.00015,
+      "finished_at": "2026-12-19T10:44:49.528688+00:00",
+      "reserved_usd": 0
+    },
+    {
+      "id": "72159129-7d83-4e51-acfb-08ae57c356ee",
+      "status": "complete",
+      "cost_usd": 0.09365,
+      "finished_at": "2026-12-19T10:48:17.247204+00:00",
+      "reserved_usd": 0
+    },
+    {
+      "id": "e0b7e0be-c53e-4149-9910-4276953bec8a",
+      "status": "complete",
+      "cost_usd": 0,
+      "finished_at": "2026-12-19T10:49:28.087329+00:00",
+      "reserved_usd": 0
+    },
+    {
+      "id": "d5680c9e-fc46-4ff1-92f3-00898bdd3c1c",
+      "status": "complete",
+      "cost_usd": 0,
+      "finished_at": "2026-12-19T10:52:02.132079+00:00",
+      "reserved_usd": 0
+    }
+  ]
+}
