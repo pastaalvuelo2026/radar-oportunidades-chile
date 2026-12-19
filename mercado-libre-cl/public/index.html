@@ -58,7 +58,10 @@
         </tr></thead><tbody id="products"></tbody></table></div>
         <article id="detail" hidden></article>
       </section>
-      <section id="history" hidden><h2>Historial</h2><div id="runs"></div></section>
+      <section id="history" hidden><h2>Historial</h2>
+        <form id="resume-form" class="card"><label for="resume-id">Recuperar por ID</label>
+          <input id="resume-id" placeholder="UUID de investigación parcial" required>
+          <button>Recuperar</button></form><div id="runs"></div></section>
       <section id="chat" hidden>
         <h2>Asistente IA</h2>
         <p>Consulta los datos guardados. El asistente no ejecuta investigaciones ni modifica registros.</p>
