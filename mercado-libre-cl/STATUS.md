@@ -2,6 +2,9 @@
 
 ## Etapa 4 — 19 de diciembre de 2026
 
+- Despliegue de producción READY dpl_5YudenFGQdKUDQZHwW6sXw6A5gW7. Alias mercado-libre-cl.vercel.app. Recursos estáticos disponibles, instrucciones internas HTTP 404 y datos anónimos HTTP 401.
+- La consulta SQL final devolvió ocho catálogos. Una nueva compilación de comprobación autenticada quedó bloqueada por el límite diario de despliegues gratuitos de Vercel. Las pruebas autenticadas descritas abajo corresponden a la versión inmediatamente anterior a los ajustes de recuperación. El acceso temporal de verificación fue revocado.
+
 - Portal privado en Vercel con Nueva investigación, Radar, Historial y Asistente IA. La interfaz utiliza los endpoints protegidos del portal y conserva el motor comercial y las cuatro tablas.
 - Sesiones firmadas con cookie Secure, HttpOnly y SameSite Strict. Las mutaciones verifican el origen. Se configuraron secretos de sesión y acceso en Vercel. Para iniciar sesión, establecer un valor propio de al menos 16 caracteres en WEB_ACCESS_PASSWORD y redesplegar. El valor generado es secreto.
 - Prueba real de acceso en Vercel con HTTP 401 sin sesión y HTTP 403 para un origen ajeno. Lecturas autenticadas de Radar, detalle e historial correctas.
