@@ -18,3 +18,10 @@
 - Separar competencia del catálogo y competencia directa. Deduplicar por publicación y calcular concentración solo sobre vendedores identificados.
 - Compartir consultas de Trends por concepto y país. Identificar alcance de categoría y no interpretar series con cobertura insuficiente.
 - Mantener el contexto de concepto separado de los indicadores del producto. Conservar la caché anterior y exigir metodología y alcance iguales para comparar capturas. Un cambio de método establece una nueva línea base.
+
+## Portal privado y asistente
+- Conservar el motor, los endpoints y las cuatro tablas existentes. El portal solo inicia extracciones por una acción explícita de investigación o recuperación.
+- El chat utiliza consultas parametrizadas de lectura. No ofrecer herramientas de escritura, SQL libre ni ejecución de actores. Tratar textos externos como datos.
+- Mantener las instrucciones del asistente bajo control de versiones. Configurar proveedor, modelo, credenciales y presupuesto solo en Vercel.
+- Registrar el consumo de IA por separado en research_runs con kind=ai_usage. No activar respaldo ni inferencia sin credencial y presupuesto.
+- No modificar el seguimiento programado del 26 de diciembre ni declarar validada la comparación antes de su ejecución real.
