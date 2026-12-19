@@ -535,14 +535,18 @@ def run_research(url, deadline=None, resume_id=None):
         seed_known_costs(db)
         if resume_id:
             run_id = uuid.UUID(str(resume_id))
-            claimed = db.execute("""UPDATE research_runs SET status='running',finished_at=NULL
-                WHERE id=%s AND catalog_id=%s AND url=%s AND status IN ('partial','failed')
+            claimed = db.execute("""UPDATE research_runs SET status='running',finished_at=NULL,
+                details=jsonb_set(details,'{lease_until}',to_jsonb((now()+interval '300 seconds')::text))
+                WHERE id=%s AND catalog_id=%s AND url=%s AND
+                (status IN ('partial','failed') OR (status='running' AND
+                 coalesce((details->>'lease_until')::timestamptz,started_at+interval '300 seconds') < now()))
                 AND NOT (details ? 'kind') RETURNING id""", (run_id, catalog, url)).fetchone()
             if not claimed:
                 raise ValueError("Investigación no recuperable")
         else:
             run_id = uuid.uuid4()
-            db.execute("INSERT INTO research_runs(id,catalog_id,url,status) VALUES (%s,%s,%s,'running')",
+            db.execute("""INSERT INTO research_runs(id,catalog_id,url,status,details)
+                VALUES (%s,%s,%s,'running',jsonb_build_object('lease_until',(now()+interval '300 seconds')::text))""",
                        (run_id, catalog, url))
         try:
             catalog, data, limitations, used = collect(db, run_id, catalog, url, deadline, include_trends=False)
