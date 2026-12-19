@@ -1,5 +1,18 @@
 # Estado del proyecto
 
+## Etapa 4 — 19 de diciembre de 2026
+
+- Portal privado en Vercel con Nueva investigación, Radar, Historial y Asistente IA. La interfaz utiliza los endpoints protegidos del portal y conserva el motor comercial y las cuatro tablas.
+- Sesiones firmadas con cookie Secure, HttpOnly y SameSite Strict. Las mutaciones verifican el origen. Se configuraron secretos de sesión y acceso en Vercel. Para iniciar sesión, establecer un valor propio de al menos 16 caracteres en WEB_ACCESS_PASSWORD y redesplegar. El valor generado es secreto.
+- Prueba real de acceso en Vercel con HTTP 401 sin sesión y HTTP 403 para un origen ajeno. Lecturas autenticadas de Radar, detalle e historial correctas.
+- Producto MLC80867943: investigación 1e3cfc1d-fb20-4d47-aa44-f7e7a89432a3 completa, Sheets publicado, USD 0,081450. Repetición 683d3297-dab0-4a49-b0ca-a7df8436f0f3 completa, USD 0.
+- Categoría MLC434767: investigación a86cffc0-4d5d-4379-88c4-6bd04e52e5d1 inicialmente parcial por tiempo. La recuperación del mismo ID terminó con cinco finalistas y USD 0,112600 acumulados. El primer intento registró USD 0,110600. El segundo añadió USD 0,002000. No se excedió USD 2.
+- Google Sheets RADAR verificado con siete catálogos únicos, una fila para MLC80867943. CONTROL conserva el historial. La recuperación por ID reutiliza los datos disponibles.
+- Pruebas de producción y regresión ejecutadas. La compilación de pruebas aprobó 38 pruebas con fixtures sintéticos, incluidas 29 pruebas anteriores y 9 nuevas. Las otras 6 pruebas antiguas de validación de actores pasaron en el entorno local antes de la mejora, pero no se reejecutaron en Vercel porque sus módulos auxiliares no estaban versionados allí.
+- Chat implementado con proveedor único, validación de modelo, contexto limitado y contabilidad separada. No se configuraron credenciales ni presupuesto de IA. La respuesta real del LLM queda pendiente de autorización y configuración en Vercel. No se incurrió en gasto de IA.
+- Diseño adaptable con reglas CSS para móvil. La verificación visual en un dispositivo móvil real queda pendiente.
+- La prueba histórica de la Etapa 3 sigue pendiente del 26 de diciembre. Se conservó su programación. No se adelantó la comparación.
+
 ## Compatibilidad del enriquecimiento — verificada el 19 de diciembre de 2026
 
 - Revisados `agent.py`, `analysis_product.py` y `schema.sql`. El motor sigue recibiendo únicamente publicaciones de su catálogo. La muestra directa permanece separada en `market_context`; no se incorpora a precios, vendedores, demanda o momentum del producto.
