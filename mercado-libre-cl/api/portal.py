@@ -14,6 +14,7 @@ import agent
 import ai_assistant as ai
 import portal_data as data
 import portal_security as security
+import category_lookup
 from category_agent import is_category_url, run_category, category_input
 
 
@@ -68,6 +69,13 @@ class handler(BaseHTTPRequestHandler):
                         "ai_configured": bool(cfg), "ai_reason": reason,
                         "sheet": "https://docs.google.com/spreadsheets/d/" + sid + "/edit"
                             if re.fullmatch(r"[A-Za-z0-9_-]{20,100}", sid) else None})
+                if action == "clock":
+                    return self.reply(200, {"now": db.execute("SELECT now() AS now").fetchone()["now"]})
+                if action == "progress":
+                    ident = (q.get("run_id") or [None])[0]
+                    url = None if ident else validated_url((q.get("url") or [None])[0])
+                    row = data.progress(db, url=url, since=(q.get("since") or [None])[0], run_id=ident)
+                    return self.reply(200, {"run": row})
                 if action == "radar":
                     return self.reply(200, {"products": data.radar(db)})
                 if action == "history":
@@ -105,6 +113,14 @@ class handler(BaseHTTPRequestHandler):
         if action == "logout":
             return self.reply(200, {"ok": True}, security.cookie_value(clear=True))
         try:
+            if action == "resolve_category":
+                try:
+                    options = category_lookup.lookup(p.get("name"))
+                except ValueError:
+                    raise
+                except Exception:
+                    return self.reply(503, {"error": "Mercado Libre no pudo resolver la categoría. Intenta con el enlace."})
+                return self.reply(200, {"options": options})
             if action == "verify_ai":
                 return self.reply(200, ai.verify_model())
             if action == "chat":
