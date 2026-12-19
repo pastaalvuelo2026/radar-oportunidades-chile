@@ -15,3 +15,5 @@
 - Validar momentum solo con auditoría de cobertura de las tres ventanas y al menos 30 reseñas chilenas en 60 días. Una subida aislada no demuestra crecimiento sostenido.
 - Comparar ranking dentro de la misma categoría, precios de igual moneda y alcance, y vendidos_texto de la misma publicación. Trends se compara por concepto y período solicitado sin restar índices normalizados entre capturas.
 - Mantener RADAR y CONTROL y una fila por catálogo. No inferir saturación ni brechas de oferta a partir de muestras insuficientes.
+- Separar competencia del catálogo y competencia directa. Deduplicar por publicación y calcular concentración solo sobre vendedores identificados.
+- Compartir consultas de Trends por concepto y país. Identificar alcance de categoría y no interpretar series con cobertura insuficiente.
