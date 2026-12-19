@@ -201,12 +201,15 @@ def collect_category(db, run_id, category, url, deadline, previous_sources=(), m
     for kind, params in plans:
         ref = next((x for x in previous_sources if x["source"] == kind), None)
         row = (db.execute("SELECT * FROM raw_results WHERE source=%s AND actor_run_id=%s",
-                          (kind, ref["run_id"])).fetchone() if ref else agent.cached(db, category, kind))
+                          (kind, ref["run_id"])).fetchone() if ref else
+               agent.cached_since(db, category, kind, min_captured_at) if min_captured_at else
+               agent.cached(db, category, kind))
         if row and min_captured_at and row["captured_at"] < min_captured_at:
             row = None
         # Una respuesta vacía no satisface el descubrimiento y no debe bloquear un reintento.
         if row and not row["payload"]:
-            row = agent.cached(db, category, kind)
+            row = (agent.cached_since(db, category, kind, min_captured_at) if min_captured_at
+                   else agent.cached(db, category, kind))
             if row and (not row["payload"] or (min_captured_at and row["captured_at"] < min_captured_at)):
                 row = None
         if not row:
