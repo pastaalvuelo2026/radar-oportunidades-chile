@@ -1,5 +1,13 @@
 # Estado del proyecto
 
+## Mejora del portal — temporizador y búsqueda por nombre
+
+- El portal muestra tiempo transcurrido en números grandes y fases observadas en Neon. En categorías muestra finalistas completados sobre el total cuando el servidor lo informa.
+- La búsqueda admite enlaces y nombres. Mercado Libre propone categorías oficiales con su ruta e ID. La extracción comienza cuando el usuario elige una opción.
+- Consulta real de «perfumes» devolvió cinco opciones, incluida Belleza y Cuidado Personal / Perfumes (MLC1271). No se ejecutaron actores pagos en esta comprobación.
+- 48 pruebas locales aprobadas con fixtures sintéticos. Sintaxis JavaScript y Python verificada.
+- Pendiente verificar el flujo visual autenticado después del despliegue. El seguimiento del 26 de diciembre permanece sin cambios.
+
 ## Etapa 4 — 19 de diciembre de 2026
 
 - Despliegue de producción READY dpl_5YudenFGQdKUDQZHwW6sXw6A5gW7. Alias mercado-libre-cl.vercel.app. Recursos estáticos disponibles, instrucciones internas HTTP 404 y datos anónimos HTTP 401.
