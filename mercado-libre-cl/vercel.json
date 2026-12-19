@@ -1,1 +1,1 @@
-{"functions":{"api/research.py":{"maxDuration":300}},"name":"mercado-libre-cl"}
+{"functions":{"api/research.py":{"maxDuration":300},"api/followup.py":{"maxDuration":300}},"crons":[{"path":"/api/followup","schedule":"0 5 26-28 12 *"}],"name":"mercado-libre-cl"}
