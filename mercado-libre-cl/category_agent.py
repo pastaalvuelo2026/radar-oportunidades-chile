@@ -192,7 +192,7 @@ def ranking_for(entry, category):
              "soldText": next((r.get("soldText") for r in entry["rows"] if r.get("soldText")), None)}]
 
 
-def collect_category(db, run_id, category, url, deadline, previous_sources=()):
+def collect_category(db, run_id, category, url, deadline, previous_sources=(), min_captured_at=None):
     data, limitations, used = {}, [], []
     plans = (
         ("category_ranking", {"country": "CL", "mode": "best-sellers", "categoryIds": [category], "maxItems": 20}),
@@ -202,10 +202,12 @@ def collect_category(db, run_id, category, url, deadline, previous_sources=()):
         ref = next((x for x in previous_sources if x["source"] == kind), None)
         row = (db.execute("SELECT * FROM raw_results WHERE source=%s AND actor_run_id=%s",
                           (kind, ref["run_id"])).fetchone() if ref else agent.cached(db, category, kind))
+        if row and min_captured_at and row["captured_at"] < min_captured_at:
+            row = None
         # Una respuesta vacía no satisface el descubrimiento y no debe bloquear un reintento.
         if row and not row["payload"]:
             row = agent.cached(db, category, kind)
-            if row and not row["payload"]:
+            if row and (not row["payload"] or (min_captured_at and row["captured_at"] < min_captured_at)):
                 row = None
         if not row:
             if deadline and time.monotonic() > deadline - 35:
