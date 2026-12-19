@@ -132,17 +132,84 @@ async function loadHistory() {
   }
   if(!box.children.length)box.append(el("p","Sin investigaciones guardadas."));
 }
+let activeRun=false;
+const phaseLabels={products:"Identificando producto",competition:"Revisando competencia",
+  reviews:"Consultando reseñas",ranking:"Consultando ranking",trends:"Consultando Trends",
+  context:"Revisando concepto y tendencias",analysis:"Calculando indicadores",
+  discovery:"Descubriendo categoría y finalistas",finalists:"Analizando finalistas",
+  sheets:"Publicando en Google Sheets"};
+function elapsedText(ms) {
+  const seconds=Math.max(0,Math.floor(ms/1000)), h=Math.floor(seconds/3600),
+    m=Math.floor(seconds/60)%60, s=seconds%60;
+  return (h?String(h).padStart(2,"0")+":":"")+String(m).padStart(2,"0")+":"+String(s).padStart(2,"0");
+}
 async function runAction(action,payload,button) {
-  button.disabled=true;const box=$("run-result");box.replaceChildren(el("p","Investigación en curso. El servidor puede tardar varios minutos."));
+  if(activeRun){notice("Ya hay una investigación en curso.");return}
+  activeRun=true;button.disabled=true;$("run-button").disabled=true;
+  $("category-options").hidden=true;
+  const box=$("run-result"), started=performance.now(), progress=$("run-progress");
+  box.replaceChildren();progress.hidden=false;$("progress-phase").textContent="Preparando investigación";
+  $("progress-motion").hidden=false;
+  const tick=()=>{$("elapsed").textContent=elapsedText(performance.now()-started)};
+  tick();const timer=setInterval(tick,250);
+  let polling=true, since=null, pollTimer;
+  async function poll() {
+    if(!polling) return;
+    try {
+      const params=new URLSearchParams({action:"progress"});
+      if(action==="resume") params.set("run_id",payload.run_id);
+      else if(since){params.set("url",payload.url);params.set("since",since)}
+      else return;
+      const res=await fetch("/api/portal?"+params,{credentials:"same-origin",cache:"no-store"});
+      if(res.ok && polling) {
+        const {run}=await res.json();
+        if(run && polling) {
+          const p=run.progress || {}, label=phaseLabels[p.phase] || "Esperando al servidor";
+          const count=Number.isInteger(p.total) && p.total>0 ? " · "+p.completed+"/"+p.total+" finalistas" : "";
+          $("progress-phase").textContent=(run.status==="running"?label+count:"Estado: "+run.status)+" · "+run.id;
+        }
+      }
+    } catch(_) {}
+    if(polling) pollTimer=setTimeout(poll,3000);
+  }
   try {
-    const r=await api(action,payload);box.replaceChildren(panel("Resultado técnico",[["ID",r.run_id],["Estado",r.technical_status],["Costo USD",r.cost_usd],["Reservado USD",r.reserved_usd],["Finalistas",r.finalists],["Limitaciones",r.limitations]]));
+    if(action==="run") {try {since=(await api("clock")).now} catch(_) {}}
+    if(action==="resume" || since) poll();
+    const r=await api(action,payload);
+    $("progress-phase").textContent="Estado final: "+fmt(r.technical_status);
+    box.replaceChildren(panel("Resultado técnico",[["ID",r.run_id],["Estado",r.technical_status],["Costo USD",r.cost_usd],["Reservado USD",r.reserved_usd],["Finalistas",r.finalists],["Limitaciones",r.limitations]]));
     await refresh();await loadHistory();const b=el("button","Ver historial","secondary");b.addEventListener("click",()=>page("history"));box.append(b);
-  } catch(e){box.replaceChildren(el("p",e.message+" Revisa Historial antes de repetir."))}
-  finally{button.disabled=false}
+  } catch(e){
+    $("progress-phase").textContent="Resultado sin confirmar";
+    box.replaceChildren(el("p",e.message+" Revisa Historial antes de repetir."));
+  } finally {
+    polling=false;clearTimeout(pollTimer);clearInterval(timer);tick();
+    $("progress-motion").hidden=true;activeRun=false;button.disabled=false;$("run-button").disabled=false;
+  }
 }
 $("resume-form").addEventListener("submit",e=>{e.preventDefault();resume($("resume-id").value.trim(),e.currentTarget.querySelector("button"))});
 function resume(id,b){page("new");return runAction("resume",{run_id:id},b)}
-$("run-form").addEventListener("submit",e=>{e.preventDefault();runAction("run",{url:$("url").value.trim()},$("run-button"))});
+$("url").addEventListener("input",()=>{
+  $("category-options").hidden=true;
+  $("run-button").textContent=/^https?:\/\//i.test($("url").value.trim())?"Investigar":"Buscar categoría";
+});
+$("run-form").addEventListener("submit",async e=>{
+  e.preventDefault();if(activeRun){notice("Ya hay una investigación en curso.");return}
+  const value=$("url").value.trim(), button=$("run-button"), box=$("category-options");
+  if(/^https?:\/\//i.test(value)){runAction("run",{url:value},button);return}
+  button.disabled=true;box.hidden=false;box.replaceChildren(el("p","Buscando categorías en Mercado Libre Chile…"));
+  try {
+    const r=await api("resolve_category",{name:value});
+    box.replaceChildren(el("h3","Selecciona la categoría que quieres investigar"),
+      el("p","Las opciones provienen de Mercado Libre Chile. Elegir una inicia la investigación."));
+    for(const option of r.options || []) {
+      const b=el("button",option.path+" · "+option.id,"category-choice");
+      b.addEventListener("click",()=>runAction("run",{url:option.url},button));box.append(b);
+    }
+    if(!r.options?.length)box.append(el("p","No se encontraron categorías. Prueba otro nombre o pega el enlace."));
+  } catch(err){box.replaceChildren(el("p",err.message))}
+  finally{button.disabled=false}
+});
 $("verify").addEventListener("click",async()=>{try{const r=await api("verify_ai",{});$("ai-status").textContent=r.available?"Modelo confirmado: "+r.model:fmt(r.reason)}catch(e){$("ai-status").textContent=e.message}});
 $("clear-chat").addEventListener("click",()=>{conversation=[];$("conversation").replaceChildren()});
 $("chat-form").addEventListener("submit",async e=>{
