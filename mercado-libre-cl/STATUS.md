@@ -2,6 +2,10 @@
 
 ## Mejora del portal — temporizador y búsqueda por nombre
 
+- Producción READY en Vercel, despliegue `dpl_4u47r1TxAndidPoZogvVA6KCtSDt`. Código sincronizado con GitHub.
+- En el navegador autenticado, «perfumes» mostró cinco opciones reales con ruta e ID. No se seleccionó ninguna opción para iniciar una extracción paga.
+- Se verificaron los recursos publicados y HTTP 401 para consultas anónimas. El reloj y las fases quedaron desplegados. La visualización durante una extracción completa aún requiere una ejecución real.
+
 - El portal muestra tiempo transcurrido en números grandes y fases observadas en Neon. En categorías muestra finalistas completados sobre el total cuando el servidor lo informa.
 - La búsqueda admite enlaces y nombres. Mercado Libre propone categorías oficiales con su ruta e ID. La extracción comienza cuando el usuario elige una opción.
 - Consulta real de «perfumes» devolvió cinco opciones, incluida Belleza y Cuidado Personal / Perfumes (MLC1271). No se ejecutaron actores pagos en esta comprobación.
