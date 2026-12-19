@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Radar comercial Chile</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main id="login" class="login">
+    <form id="login-form" class="card">
+      <p class="eyebrow">MERCADO LIBRE · CHILE</p>
+      <h1>Radar comercial</h1>
+      <p>Acceso privado al agente de investigación.</p>
+      <label for="password">Contraseña de acceso</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <button>Entrar</button>
+      <p id="login-message" role="status"></p>
+    </form>
+  </main>
+  <div id="app" hidden>
+    <header>
+      <div><p class="eyebrow">MERCADO LIBRE · CHILE</p><h1>Radar comercial</h1></div>
+      <button id="logout" class="secondary">Cerrar sesión</button>
+    </header>
+    <nav aria-label="Secciones">
+      <button data-page="new" class="active">Nueva investigación</button>
+      <button data-page="radar">Radar de productos</button>
+      <button data-page="history">Historial</button>
+      <button data-page="chat">Asistente IA</button>
+    </nav>
+    <main class="content">
+      <aside id="summary" class="summary"></aside>
+      <p id="notice" role="status" aria-live="polite"></p>
+      <section id="new">
+        <h2>Nueva investigación</h2>
+        <form id="run-form" class="card">
+          <label for="url">Enlace de producto o categoría</label>
+          <input id="url" type="url" placeholder="https://www.mercadolibre.cl/p/…" required>
+          <p>Se consultará la caché antes de solicitar nuevas extracciones. Máximo USD 2 por investigación.</p>
+          <button id="run-button">Investigar</button>
+        </form>
+        <div id="run-result" aria-live="polite"></div>
+      </section>
+      <section id="radar" hidden>
+        <h2>Radar de productos</h2>
+        <div class="filters">
+          <label>Categoría <select id="filter-category"><option value="">Todas</option></select></label>
+          <label>Momentum <select id="filter-momentum"><option value="">Todos</option></select></label>
+          <label>Decisión <select id="filter-decision"><option value="">Todas</option></select></label>
+          <label>Desde <input id="filter-date" type="date"></label>
+          <label>Orden <select id="sort"><option value="date">Más recientes</option><option value="price">Precio</option><option value="title">Nombre</option></select></label>
+        </div>
+        <div class="table-wrap"><table><thead><tr>
+          <th>Producto</th><th>Precio mediano</th><th>Ranking</th><th>Reseñas 30d</th>
+          <th>Momentum</th><th>Semáforos</th><th>Confianza</th><th>Decisión</th>
+        </tr></thead><tbody id="products"></tbody></table></div>
+        <article id="detail" hidden></article>
+      </section>
+      <section id="history" hidden><h2>Historial</h2><div id="runs"></div></section>
+      <section id="chat" hidden>
+        <h2>Asistente IA</h2>
+        <p>Consulta los datos guardados. El asistente no ejecuta investigaciones ni modifica registros.</p>
+        <div class="card">
+          <label for="chat-products">Productos de contexto (hasta cinco)</label>
+          <select id="chat-products" multiple size="5"></select>
+          <small>Sin selección se usan los 12 productos más recientes. Usa Ctrl o Cmd para seleccionar varios.</small>
+          <p id="ai-status"></p><button id="verify" class="secondary">Verificar modelo</button>
+          <div id="conversation" aria-live="polite"></div>
+          <form id="chat-form">
+            <label for="question">Tu pregunta</label>
+            <textarea id="question" maxlength="2000" required placeholder="¿Por qué este producto está en seguimiento?"></textarea>
+            <button id="send">Enviar consulta</button>
+            <button type="button" id="clear-chat" class="secondary">Limpiar conversación</button>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
