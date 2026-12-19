@@ -1,4 +1,4 @@
-"""Backend privado para el agente de producto. No sirve una interfaz web."""
+"""Backend privado para investigaciones de producto y categoría."""
 from http.server import BaseHTTPRequestHandler
 import hmac
 import json
@@ -9,6 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from agent import connect, run_research
+from category_agent import is_category_url, run_category, dry_run as category_dry_run
 
 
 class handler(BaseHTTPRequestHandler):
@@ -47,7 +48,19 @@ class handler(BaseHTTPRequestHandler):
             if not 0 < size <= 4096:
                 return self.reply(400, {"error": "invalid_body_size"})
             payload = json.loads(self.rfile.read(size))
-            result = run_research(payload["url"], deadline=time.monotonic() + 260)
+            if not isinstance(payload, dict):
+                raise ValueError("Solicitud inválida")
+            deadline = time.monotonic() + 260
+            if "run_id" in payload:
+                result = run_category(run_id=payload["run_id"], deadline=deadline)
+            else:
+                url = payload["url"]
+                if not isinstance(url, str):
+                    raise ValueError("URL inválida")
+                if is_category_url(url):
+                    result = category_dry_run(url) if payload.get("dry_run") is True else run_category(url, deadline=deadline)
+                else:
+                    result = run_research(url, deadline=deadline)
             return self.reply(200, result)
         except (ValueError, KeyError, TypeError):
             return self.reply(400, {"error": "invalid_request"})
