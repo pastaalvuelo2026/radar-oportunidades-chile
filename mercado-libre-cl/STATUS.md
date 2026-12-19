@@ -1,5 +1,16 @@
 # Estado del proyecto
 
+## Mejora puntual — competencia y Trends Chile, 19 de diciembre de 2026
+
+- Desplegada en Vercel `dpl_Dd9PPTcfTZqEkbnp954JC84hMXC8`. Se conservan las cuatro tablas, RADAR/CONTROL y el disparador del 26 de diciembre.
+- La validación reutilizó la categoría de peluquería y los catálogos MLC27236999 (Petpal), MLC49040540 (KOBA) y MLC59015271 (USB). Comparten el concepto cortadora de pelo para mascotas. Sus publicaciones y muestras de catálogo permanecen separadas.
+- Antes, las búsquedas filtradas aportaban 7, 3 y 10 publicaciones comparables respectivamente, sin IDs de vendedor en esos resultados. Después, una muestra compartida de 43 publicaciones únicas permitió identificar 37 vendedores. Concentración observada del primero 6,98% y de los tres primeros 16,28%, sobre publicaciones identificadas. No representa el mercado completo.
+- Precio mínimo/mediano/máximo de la muestra directa: CLP 5.640 / 17.565 / 89.990. Full 16,67% de 42 con dato. Patrocinio 0% de 43 con dato. En cada catálogo se observó una publicación, información insuficiente para inferir concentración del catálogo.
+- Tres términos naturales en Chile, 90 días y 12 meses. Ninguna serie específica tuvo cobertura suficiente. Como contexto de categoría, “peluquería canina” fue estable en 12 meses con 52/53 puntos informados. A 90 días, 16/92 puntos y resultado no evaluable. Los índices son relativos.
+- Costos reales de validación: `2e1df6e8-2dc6-4778-8dcd-a3fb4fa0642b` USD 0,000150, `72159129-7d83-4e51-acfb-08ae57c356ee` USD 0,093650, `e0b7e0be-c53e-4149-9910-4276953bec8a` y `d5680c9e-fc46-4ff1-92f3-00898bdd3c1c` USD 0. Total adicional USD 0,093800. Acumulado mensual observado USD 0,944300.
+- Repetición verificada sin nuevas extracciones ni reservas. RADAR contiene una fila por cada uno de los tres catálogos. Evidencia resumida en `evidence/market_context_20261219.json`; originales en `raw_results`.
+- 34 pruebas unitarias y de regresión aprobadas. Los conceptos no reconocidos por el vocabulario controlado quedan sin evaluar. No se modificaron los cálculos de demanda, reseñas, momentum, selección ni seguimiento histórico.
+
 ## Etapa 3 — seguimiento histórico preparado, 19 de diciembre de 2026
 
 - Base real de los cinco finalistas: investigación `036bb135-cd51-4256-8bad-c707bbb79c37`, categoría MLC434767. Neon informó término `2026-12-19T04:41:22.272Z` y elegibilidad `2026-12-26T04:41:22.272Z` (26 de diciembre, 01:41 en Chile).
