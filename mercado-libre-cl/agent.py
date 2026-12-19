@@ -137,6 +137,12 @@ def cached(db, catalog, kind):
         ORDER BY captured_at DESC LIMIT 1""", (catalog, kind, ACTORS[kind][2])).fetchone()
 
 
+def cached_since(db, catalog, kind, cutoff):
+    """Una captura posterior al corte sigue sirviendo para recuperar el mismo seguimiento."""
+    return db.execute("""SELECT * FROM raw_results WHERE catalog_id=%s AND source=%s
+        AND captured_at >= %s ORDER BY captured_at DESC LIMIT 1""", (catalog, kind, cutoff)).fetchone()
+
+
 def reserve(db, run_id, cap):
     if hasattr(db, "batch"):
         results = db.batch([
@@ -293,9 +299,10 @@ def collect(db, run_id, catalog, input_url, deadline=None, ranking_override=None
         if kind == "competition" and any(isinstance(x.get("offers"), list) and len(x["offers"]) >= 2
                                          for x in data.get("products", [])):
             continue
-        row = cached(db, catalog, kind)
-        if row and min_captured_at and row["captured_at"] < min_captured_at:
-            row = None
+        row = (cached_since(db, catalog, kind, min_captured_at) if min_captured_at
+               else cached(db, catalog, kind))
+        if not row and min_captured_at and kind == "reviews":
+            row = cached_since(db, catalog, "review_backup", min_captured_at)
         if not row:
             if not os.environ.get("APIFY_TOKEN"):
                 limitations.append(kind + ": sin caché vigente y APIFY_TOKEN no configurado")
