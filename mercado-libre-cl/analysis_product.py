@@ -1,6 +1,7 @@
 """Indicadores deterministas. Las muestras incompletas nunca certifican momentum."""
 from collections import Counter
 from datetime import datetime, timedelta, timezone
+import os
 from statistics import median
 UNKNOWN = "no sé"
 
@@ -52,6 +53,8 @@ def trend_timing(trends, now):
 def analyze(catalog, listings, reviews, ranking, trends, now=None, coverage_evidence=None,
             observed_comparable=False):
     now = now or datetime.now(timezone.utc)
+    threshold = float(os.getenv("MOMENTUM_THRESHOLD_PCT", "30"))
+    minimum = int(os.getenv("MIN_CL_REVIEWS_60D", "30"))
     unique = {}
     for r in reviews:
         if r.get("productId") == catalog and review_id(r.get("id")):
@@ -94,9 +97,9 @@ def analyze(catalog, listings, reviews, ranking, trends, now=None, coverage_evid
               for i in (0, 1)]
     comparable = bool(coverage_evidence and coverage_evidence.get("verified")
                       and coverage_evidence.get("method") and unique and counts[1]
-                      and sum(counts[:2]) >= 30)
+                      and sum(counts[:2]) >= minimum)
     def classify(value):
-        return "favorable" if value > 30 else "desfavorable" if value < -30 else "estable"
+        return "favorable" if value > threshold + 1e-9 else "desfavorable" if value < -threshold - 1e-9 else "estable"
     provisional = bool(observed_comparable and unique and counts[0] and counts[1])
     validated_momentum = classify(change[0]) if comparable else "no evaluable"
     observed_momentum = classify(change[0]) if provisional else "no evaluable"
@@ -158,4 +161,4 @@ def analyze(catalog, listings, reviews, ranking, trends, now=None, coverage_evid
             "reason": ("Momentum validado con cobertura documentada. Las reseñas no equivalen a ventas."
                        if comparable else "Reseñas observadas con país informado. Cobertura temporal no demostrada; "
                        "las variaciones provisionales no representan ventas ni justifican una decisión definitiva."),
-            "confidence_reference_60d": sum(counts[:2]) >= 30}
+            "confidence_reference_60d": sum(counts[:2]) >= minimum}
