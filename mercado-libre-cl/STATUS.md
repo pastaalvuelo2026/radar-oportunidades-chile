@@ -14,6 +14,8 @@
 - El backend Vercel READY `dpl_2P23yZi6LPRQPwq9Eqbpa6BVdej3` respondió al plan autenticado con los cinco catálogos, `eligible:false` y `network_extractions:false`. La prueba se ejecutó desde una compilación temporal que terminó deliberadamente sin promoverse.
 - Neon confirmó cero investigaciones y USD 0 adicionales para el seguimiento de esa base tras el dry-run.
 - Se preparó un disparador protegido en Vercel para el 26 de diciembre a partir de las 05:00 UTC, con reintentos limitados al 27 y 28. El código bloquea ejecuciones fuera de esos días de 2026. La ejecución completa se reutiliza sin extracciones nuevas. Tras esa fecha la configuración queda inactiva hasta retirarla del proyecto.
+- Despliegue de producción READY `dpl_6p9unysRnauvpJsVnkqjRPaikEkK`. El disparador respondió HTTP 401 sin autorización y `outside_schedule` con autorización antes del plazo. La ejecución programada todavía no se ha observado.
+- 28 pruebas unitarias y de regresión aprobadas con datos sintéticos. La prueba real de comparación, deduplicación y publicación queda pendiente del plazo de siete días.
 
 ### Pendiente de aceptación real
 
