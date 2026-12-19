@@ -276,7 +276,7 @@ def seed_known_costs(db):
                      "sources": list(files) + ["evidence/1/omkar-run.json"]})))
 
 
-def collect(db, run_id, catalog, input_url, deadline=None, ranking_override=None):
+def collect(db, run_id, catalog, input_url, deadline=None, ranking_override=None, min_captured_at=None):
     seed_pilot(db, run_id, catalog)
     data, limitations, used = {}, [], []
     title = category = seller = None
@@ -294,6 +294,8 @@ def collect(db, run_id, catalog, input_url, deadline=None, ranking_override=None
                                          for x in data.get("products", [])):
             continue
         row = cached(db, catalog, kind)
+        if row and min_captured_at and row["captured_at"] < min_captured_at:
+            row = None
         if not row:
             if not os.environ.get("APIFY_TOKEN"):
                 limitations.append(kind + ": sin caché vigente y APIFY_TOKEN no configurado")
@@ -399,9 +401,9 @@ def publish(radar, control):
     requests = []
     for sheet in metadata.get("sheets", []):
         props = sheet["properties"]
-        if props["title"] in ("RADAR", "CONTROL") and props["gridProperties"]["columnCount"] < 39:
+        if props["title"] in ("RADAR", "CONTROL") and props["gridProperties"]["columnCount"] < 51:
             requests.append({"updateSheetProperties": {"properties": {"sheetId": props["sheetId"],
-                "gridProperties": {"columnCount": 39}}, "fields": "gridProperties.columnCount"}})
+                "gridProperties": {"columnCount": 51}}, "fields": "gridProperties.columnCount"}})
     if requests:
         sheets.batchUpdate(spreadsheetId=sid, body={"requests": requests}).execute()
     service = sheets.values()
@@ -414,7 +416,11 @@ def publish(radar, control):
                   "Estado momentum", "Variación 0–29 vs 30–59 (%)", "Variación 30–59 vs 60–89 (%)",
                   "Categoría", "Posición búsqueda", "Full observado", "Concentración muestra", "Costo ficha USD",
                   "Posición listado categoría", "Momentum observado", "Momentum validado",
-                  "Velocidad diaria reseñas", "Velocidad semanal reseñas"],
+                  "Velocidad diaria reseñas", "Velocidad semanal reseñas",
+                  "Fecha comparación", "Nuevas reseñas observadas", "Vendedores vistos por primera vez",
+                  "Cambio ranking", "Cambio cantidad vendedores", "Cambio precio mediano (%)",
+                  "Vendidos antes y después", "Trends comparación", "Etapa comercial hipotética",
+                  "Decisión anterior", "Cambio decisión y evidencia", "Próximo seguimiento"],
         "CONTROL": ["Investigación", "Fecha", "Fuentes", "Costo USD", "Estado", "Limitaciones", "Próxima medición"]}
     for name, values in (("RADAR", radar), ("CONTROL", control)):
         if values is None:
@@ -433,8 +439,15 @@ def main():
     parser.add_argument("url", nargs="?")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--resume", metavar="RUN_ID")
+    parser.add_argument("--followup", metavar="BASELINE_ID")
     args = parser.parse_args()
     from category_agent import is_category_url, run_category, dry_run as category_dry_run
+    if args.followup:
+        if args.url or args.resume:
+            parser.error("--followup se utiliza sin URL ni --resume")
+        from followup import run_followup
+        print(json.dumps(run_followup(args.followup, dry_run=args.dry_run), ensure_ascii=False, indent=2))
+        return
     if args.resume:
         if args.url or args.dry_run:
             parser.error("--resume se utiliza sin URL ni --dry-run")
