@@ -33,4 +33,12 @@ table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{text-align:left;
 .message{white-space:pre-wrap;overflow-wrap:anywhere}.message.user{background:#e4f1f2}.message p:last-child{margin:0}
 #notice:not(:empty),#login-message:not(:empty){padding:.6rem;color:#694500;background:#fff1cb;border-radius:.5rem}
 #chat-products{min-height:7rem}
+.progress-card{text-align:center;overflow:hidden}
+.elapsed{font-size:clamp(3.5rem,12vw,7rem);font-weight:750;line-height:1.1;letter-spacing:-.05em;font-variant-numeric:tabular-nums;color:var(--accent)}
+#progress-phase{font-weight:650;margin:.6rem 0}
+.progress-motion{height:.55rem;background:#dce8ee;border-radius:1rem;overflow:hidden;margin:.8rem auto;max-width:420px}
+.progress-motion span{display:block;width:30%;height:100%;background:var(--accent);border-radius:1rem;animation:progress-slide 1.7s ease-in-out infinite alternate}
+@keyframes progress-slide{from{transform:translateX(0)}to{transform:translateX(230%)}}
+@media(prefers-reduced-motion:reduce){.progress-motion span{animation:none;width:100%}}
+.category-choice{display:block;width:100%;text-align:left;margin:.5rem 0;background:#e4edf2;color:var(--ink)}
 @media(max-width:600px){header{align-items:flex-start}header button{font-size:.8rem;padding:.5rem}.content{padding-top:1rem}.hero{align-items:flex-start}.card,article{padding:.8rem}nav{padding:.5rem}nav button{font-size:.85rem;padding:.55rem}}
