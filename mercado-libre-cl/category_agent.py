@@ -335,6 +335,7 @@ def run_category(url=None, run_id=None, deadline=None):
                   datetime.fromtimestamp(datetime.now(timezone.utc).timestamp() + 300, timezone.utc).isoformat()})))
         previous = db.execute("SELECT details FROM research_runs WHERE id=%s", (run_id,)).fetchone()["details"]
         try:
+            agent.mark_progress(db, run_id, "discovery")
             if category.startswith("url:"):
                 category = bootstrap_category(db, run_id, url, category, deadline)
             receipts = previous.get("receipts", []) + reconcile_failed_runs(db, run_id, previous.get("results", {}))
@@ -349,6 +350,8 @@ def run_category(url=None, run_id=None, deadline=None):
                 catalog = entry["catalog"]
                 if catalog in results and not results[catalog].get("limitations"):
                     continue
+                done = sum(1 for item in results.values() if not item.get("limitations"))
+                agent.mark_progress(db, run_id, "finalists", done, len(finalists))
                 if deadline and time.monotonic() > deadline - 40:
                     limitations.append("Tiempo insuficiente para completar finalistas; recuperar por ID")
                     break
@@ -399,6 +402,8 @@ def run_category(url=None, run_id=None, deadline=None):
                 if catalog not in results:
                     break
             cost = db.execute("SELECT cost_usd,reserved_usd FROM research_runs WHERE id=%s", (run_id,)).fetchone()
+            agent.mark_progress(db, run_id, "sheets",
+                                sum(1 for item in results.values() if not item.get("limitations")), len(finalists))
             for catalog, item in results.items():
                 radar, _ = agent.sheet_rows(catalog, "https://www.mercadolibre.cl/p/" + catalog,
                     {}, item["analysis"], run_id, item["sources"], item["limitations"], 0)
