@@ -354,10 +354,19 @@ def run_category(url=None, run_id=None, deadline=None):
                     break
                 product_url = "https://www.mercadolibre.cl/p/" + catalog
                 resolved, sources, issues, product_used = agent.collect(
-                    db, run_id, catalog, product_url, deadline, ranking_override=ranking_for(entry, category))
+                    db, run_id, catalog, product_url, deadline, ranking_override=ranking_for(entry, category),
+                    include_trends=False)
                 if resolved != catalog:
                     issues.append("Identidad de catálogo distinta de la seleccionada")
+                from market_context import safe_enrich
+                title = next((x.get("title") for x in sources.get("products", [])
+                              if x.get("product_id") == resolved), None)
+                context, concept_trends = safe_enrich(db, run_id, resolved, title, deadline)
+                sources["trends"] = concept_trends
+                product_used += [{"source": x["source"], "run_id": x["actor_run_id"]}
+                                 for x in context.get("sources", [])]
                 result = analyze_stored(db, resolved, sources)
+                result["market_context"] = context
                 result["category"] = category
                 result["search_position"] = entry["search_position"]
                 result["listing_position"] = entry["listing_position"]
@@ -405,7 +414,8 @@ def run_category(url=None, run_id=None, deadline=None):
                 try:
                     agent.publish(radar, [str(run_id), datetime.now(timezone.utc).isoformat(),
                         json.dumps(used), float(cost["cost_usd"]), "categoría",
-                        "; ".join(limitations), "Pendiente"])
+                        "; ".join(limitations), "Pendiente"],
+                        context_updates={catalog: item["analysis"].get("market_context", {})})
                 except Exception as exc:
                     limitations.append("Google Sheets: " + type(exc).__name__)
                     break
