@@ -125,7 +125,7 @@ async function loadHistory() {
   for(const run of r.runs || []) {
     const item=el("div",null,"run");item.append(el("h3",fmt(run.kind)+" · "+fmt(run.catalog_id)),
       el("p",date(run.started_at)+" · "+run.status+" · USD "+fmt(run.cost_usd)),el("small","ID: "+run.id));
-    if(["partial","failed"].includes(run.status) && (!run.kind || run.kind==="category")) {
+    if(run.recoverable && (!run.kind || run.kind==="category")) {
       const b=el("button","Recuperar investigación","secondary");b.addEventListener("click",()=>resume(run.id,b));item.append(el("br"),b);
     }
     box.append(item);
@@ -140,6 +140,7 @@ async function runAction(action,payload,button) {
   } catch(e){box.replaceChildren(el("p",e.message+" Revisa Historial antes de repetir."))}
   finally{button.disabled=false}
 }
+$("resume-form").addEventListener("submit",e=>{e.preventDefault();resume($("resume-id").value.trim(),e.currentTarget.querySelector("button"))});
 function resume(id,b){page("new");return runAction("resume",{run_id:id},b)}
 $("run-form").addEventListener("submit",e=>{e.preventDefault();runAction("run",{url:$("url").value.trim()},$("run-button"))});
 $("verify").addEventListener("click",async()=>{try{const r=await api("verify_ai",{});$("ai-status").textContent=r.available?"Modelo confirmado: "+r.model:fmt(r.reason)}catch(e){$("ai-status").textContent=e.message}});
