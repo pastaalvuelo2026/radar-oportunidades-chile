@@ -1,7 +1,7 @@
 """Fixtures sintéticos para clasificar muestras y series."""
 import unittest
 from datetime import datetime, timezone, timedelta
-from market_context import concept_for, comparable, competition_stats, trends_summary, catalog_rows
+from market_context import concept_for, comparable, competition_stats, trends_summary, catalog_rows, compatible_context
 
 
 class MarketContextTests(unittest.TestCase):
@@ -48,6 +48,12 @@ class MarketContextTests(unittest.TestCase):
                    "value": [50], "hasData": [i % 5 == 0]} for i in range(90)]
         self.assertEqual(trends_summary({"interestOverTime_timelineData": points}, "concepto", 90, now)
                          ["direction"], "no evaluable")
+
+    def test_method_changes_require_new_baseline(self):
+        a = {"catalog": "X", "concept": "clipper", "methodology": "v1"}
+        self.assertTrue(compatible_context(a, dict(a)))
+        self.assertFalse(compatible_context(a, dict(a, methodology="v2")))
+        self.assertFalse(compatible_context(a, dict(a, catalog="Y")))
 
 
 if __name__ == "__main__":
