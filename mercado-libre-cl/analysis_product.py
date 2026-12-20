@@ -33,6 +33,19 @@ def country(value):
     return "Desconocido"
 
 
+def visible_sales(row):
+    """Conserva el texto visible y acepta el umbral numérico de Apify."""
+    subtitle = row.get("subtitle")
+    if isinstance(subtitle, str):
+        for part in subtitle.split("|"):
+            if "vendido" in part.casefold():
+                return part.strip()
+    value = row.get("sold_quantity")
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0:
+        return f"{value:g} vendidos (valor informado por fuente)"
+    return value if isinstance(value, str) and value.strip() else UNKNOWN
+
+
 def trend_timing(trends, now):
     for t in trends or []:
         buckets = [[], []]
@@ -120,9 +133,9 @@ def analyze(catalog, listings, reviews, ranking, trends, now=None, coverage_evid
     return {"analysis_reference_at": now.astimezone(timezone.utc).isoformat(),
             "catalog": catalog, "title": first.get("title") or UNKNOWN,
             "listing": first.get("id") or UNKNOWN, "price_median_clp": median(prices) if prices else UNKNOWN,
-            "sold_text": rank.get("soldText") or
-                         (first.get("sold_quantity") if isinstance(first.get("sold_quantity"), str) else UNKNOWN),
-            "sold_scope": "publicación observada", "sellers_observed": len(sellers) if sellers else UNKNOWN,
+            "sold_text": visible_sales(first),
+            "sold_scope": "catálogo observado" if first.get("product_id") == catalog else "alcance no verificado",
+            "sellers_observed": len(sellers) if sellers else UNKNOWN,
             "counts_cl_30d": counts if unique else [UNKNOWN] * 3,
             "daily_observed": [n / 30 for n in counts] if unique else [UNKNOWN] * 3,
             "weekly_observed": [n * 7 / 30 for n in counts] if unique else [UNKNOWN] * 3,

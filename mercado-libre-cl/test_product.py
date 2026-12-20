@@ -15,6 +15,17 @@ def fixture_review(i, days, country_code="CL"):
 
 
 class ProductTests(unittest.TestCase):
+    def test_visible_sales_preserves_actual_counter_and_scope(self):
+        listing = {"id": "MLC2104369723", "product_id": "MLC2097460530",
+                   "subtitle": "Nuevo  |  +50 vendidos", "sold_quantity": 50,
+                   "currency": "CLP", "price": 40656}
+        result = analyze("MLC2097460530", [listing], [], [], [], NOW)
+        self.assertEqual(result["sold_text"], "+50 vendidos")
+        self.assertEqual(result["sold_scope"], "catálogo observado")
+        listing.pop("subtitle")
+        self.assertEqual(analyze("MLC2097460530", [listing], [], [], [], NOW)["sold_text"],
+                         "50 vendidos (valor informado por fuente)")
+
     def test_url_validation(self):
         self.assertEqual(catalog_from_url("https://www.mercadolibre.cl/p/MLC123"), "MLC123")
         self.assertEqual(catalog_from_url("https://articulo.mercadolibre.cl/MLC-123-_JM"), "MLC123")
