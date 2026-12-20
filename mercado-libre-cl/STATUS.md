@@ -167,3 +167,11 @@ Despliegue final Vercel dpl_273P7hihEWYVw36mbgXYApMnJMhD. Estado READY y endpoin
 - Catálogo `MLC76069720` (URL directa y proxy residencial Chile): run [s2FraeTz5NAc8gQ5Z](https://console.apify.com/actors/CHDGZanvPaNCXqkc9/runs/s2FraeTz5NAc8gQ5Z#log), 18:52 Chile, duró 1 s, `UPSTREAM_FAILED`, 0 registros; costo mostrado USD 0,000 (redondeado). Ambas ejecuciones registraron el evento de inicio USD 0,00005 cada una más consumo de plataforma; no se cobraron filas de resultados. Total mostrado aproximadamente USD 0,001; precisión exacta no disponible en la consola.
 - Ambos logs indican que ninguna ruta obtuvo una página de producto genuina, incluso con reintentos. El actor no aportó `dateCreated`, `lastUpdated` ni otros datos nuevos verificables. No implica que tales campos nunca existan; el actor queda no validado para este propósito. Los logs y entradas originales permanecen en Apify en los IDs mencionados.
 - No se integra el actor ni se cambia código, capturas anteriores, fórmulas, caché, presupuesto o seguimiento del 26 de diciembre. La fecha de la reseña más antigua observada sigue siendo solo evidencia temporal parcial, no fecha de creación de la publicación.
+
+## Corrección de rutas de categoría — 20-12-2026
+
+- Investigación `93f36bc3-5e48-49f0-b2da-716ea2838a34`: 50 publicaciones guardadas, error ValueError durante la resolución de categoría. Costo registrado USD 0,000050.
+- La ruta oficial contiene «e» en «Juguetes Antiestrés e Ingenio». La URL omite la conjunción. Se normaliza también «e» al comparar rutas y se conserva la verificación contra el árbol oficial.
+- Prueba de lectura del árbol oficial con MLC433036: la URL investigada resuelve a MLC12037, la categoría padre. El enlace no identifica exclusivamente la hoja Squishys. Las muestras pueden contener otras subcategorías.
+- 66 pruebas locales aprobadas, incluyendo dos casos nuevos con fixtures. Sin llamadas pagadas ni cambios en fórmulas, presupuestos o seguimiento del 26 de diciembre.
+- Pendiente recuperar la investigación real desde el portal después del despliegue y verificar selección y publicación en Sheets.
