@@ -79,5 +79,27 @@ class CategoryTests(unittest.TestCase):
             self.assertEqual(category.resolve_from_sample(url, [{"category_id": "MLC123"}]), "MLC434767")
 
 
+    def test_category_conjunction_matches_official_path(self):
+        # Fixture sintético del árbol oficial; el enlace omite la conjunción.
+        path = [{"id": "MLC1", "name": "Juegos y Juguetes"},
+                {"id": "MLC2", "name": "Juguetes Antiestrés e Ingenio"},
+                {"id": "MLC3", "name": "Squishys"}]
+        class Response(io.BytesIO):
+            pass
+        with patch.object(category, "urlopen", return_value=Response(json.dumps({"path_from_root": path}).encode())):
+            self.assertEqual(category.resolve_from_sample(
+                "https://listado.mercadolibre.cl/juegos-juguetes/juguetes-antiestres-ingenio/",
+                [{"category_id": "MLC3"}]), "MLC2")
+
+    def test_category_does_not_match_unrelated_path(self):
+        path = [{"id": "MLC1", "name": "Juegos y Juguetes"},
+                {"id": "MLC4", "name": "Juegos de Mesa"}]
+        with patch.object(category, "urlopen", return_value=io.BytesIO(json.dumps({"path_from_root": path}).encode())):
+            with self.assertRaises(ValueError):
+                category.resolve_from_sample(
+                    "https://listado.mercadolibre.cl/juegos-juguetes/juguetes-antiestres-ingenio/",
+                    [{"category_id": "MLC4"}])
+
+
 if __name__ == "__main__":
     unittest.main()
