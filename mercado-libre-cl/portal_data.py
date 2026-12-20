@@ -22,7 +22,7 @@ WITH base AS (
  ) e WHERE jsonb_typeof(e.value->'analysis')='object'
 )
 """
-FIELDS = ("title", "listing", "price_median_clp", "sold_text", "sold_scope", "counts_cl_30d",
+FIELDS = ("title", "listing", "price_median_clp", "sold_text", "sold_scope", "sold_source", "counts_cl_30d",
           "daily_observed", "weekly_observed", "momentum", "momentum_status", "momentum_observed",
           "momentum_validated", "variation_observed_pct", "ranking_position", "ranking_category",
           "category", "sellers_observed", "competition", "full_observed", "trends", "timing",
@@ -46,7 +46,8 @@ def project(row):
     result.update(catalog=row["catalog"], run_id=str(row["id"]), date=str(row.get("finished_at") or row["started_at"]),
                   url="https://www.mercadolibre.cl/p/" + row["catalog"], kind=row.get("kind") or "producto",
                   sources=[{"source": s.get("source"), "run_id": s.get("run_id") or s.get("actor_run_id"),
-                            "captured_at": s.get("captured_at")}
+                            "captured_at": s.get("captured_at"), "acquisition": s.get("acquisition", UNKNOWN),
+                            "origin_freshness": "no verificada"}
                            for s in (row.get("sources") or []) if isinstance(s, dict)])
     result["temporal"] = temporal_context(a, row.get("sources") or ())
     return result
@@ -99,7 +100,7 @@ def detail(db, catalog):
         "kind": r.get("kind") or "producto", "comparison": r.get("comparison") or UNKNOWN,
         "analysis_reference_at": (r["analysis"] or {}).get("analysis_reference_at") or UNKNOWN,
         "sources": [{"source": x.get("source"), "run_id": x.get("run_id") or x.get("actor_run_id"),
-                     "captured_at": x.get("captured_at") or UNKNOWN}
+                     "captured_at": x.get("captured_at") or UNKNOWN, "acquisition": x.get("acquisition", UNKNOWN)}
                     for x in (r.get("sources") or []) if isinstance(x, dict)]} for r in rows]
     for entry, row in zip(current["history"][:3], rows[:3]):
         entry["temporal"] = temporal_context(row.get("analysis") or {}, row.get("sources") or ())
@@ -118,6 +119,7 @@ def detail(db, catalog):
 def history(db):
     return db.execute("""SELECT id,catalog_id,url,started_at,finished_at,status,cost_usd,reserved_usd,
         details->>'kind' AS kind, details->'limitations' AS limitations,
+        details->'category_sample_summary' AS category_sample_summary,
         (status IN ('partial','failed') OR (status='running' AND
          coalesce((details->>'lease_until')::timestamptz,started_at+interval '300 seconds') < now())) AS recoverable
         FROM research_runs WHERE url ~ '^https://(www[.]|listado[.]|articulo[.])?mercadolibre[.]cl/'

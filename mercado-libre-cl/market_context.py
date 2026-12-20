@@ -221,15 +221,23 @@ def enrich(db, run_id, catalog, title, deadline=None, memo=None):
     import time
     concept = concept_for(title)
     if not concept:
+        stored = db.execute("""SELECT data FROM listing_snapshots WHERE catalog_id=%s
+            AND scope='publicación' AND captured_at > now()-interval '7 days'
+            ORDER BY captured_at DESC""", (catalog,)).fetchall()
+        exact = catalog_rows(catalog, [x["data"] for x in stored])
         return {"status": "no evaluable", "reason": "Concepto no identificado con confianza",
-                "catalog": catalog}
+                "catalog": catalog, "catalog_competition": competition_stats(exact) if exact else UNKNOWN,
+                "direct_competition": UNKNOWN,
+                "limitations": ["Competencia directa no evaluable: sin concepto verificable; "
+                                "la competencia de catálogo es solo una muestra, no todas las ofertas."]}
     refs, issues, rows, trend_rows = [], [], {}, []
     def capture(key, kind, params, legacy_key=None):
         if memo is not None and (kind, key) in memo:
             saved = memo[(kind, key)]
             if isinstance(saved, Exception):
                 raise saved
-            refs.append({"source": kind, "actor_run_id": saved["actor_run_id"], "reused": True})
+            refs.append({"source": kind, "actor_run_id": saved["actor_run_id"], "reused": True,
+                         "captured_at": str(saved["captured_at"])})
             return saved["payload"]
         if deadline and time.monotonic() > deadline - 35:
             raise TimeoutError()

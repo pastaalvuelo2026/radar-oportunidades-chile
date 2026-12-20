@@ -33,6 +33,58 @@ def country(value):
     return "Desconocido"
 
 
+def visible_sales(row):
+    """Conserva el texto visible y acepta el umbral numérico de Apify."""
+    subtitle = row.get("subtitle")
+    if isinstance(subtitle, str):
+        for part in subtitle.split("|"):
+            if "vendido" in part.casefold():
+                return part.strip()
+    value = row.get("sold_quantity")
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0:
+        return f"{value:g} vendidos (valor informado por fuente)"
+    return value if isinstance(value, str) and value.strip() else UNKNOWN
+
+
+def sales_evidence(catalog, first, ranking, source_data=None):
+    """No atribuye al catálogo agregado un contador de una publicación concreta."""
+    listing = first.get("id")
+    for source in ("products", "competition"):
+        for row in (source_data or {}).get(source, []):
+            if (isinstance(row, dict) and listing and row.get("id") == listing
+                    and row.get("product_id") == catalog):
+                sold = visible_sales(row)
+                if sold != UNKNOWN:
+                    return sold, "publicación observada (catálogo identificado)", source
+    if first.get("product_id") in (None, catalog):
+        sold = visible_sales(first)
+        if sold != UNKNOWN:
+            return sold, ("publicación observada (catálogo identificado)" if
+                          first.get("product_id") == catalog and listing else "alcance no verificado"), "captura de publicación"
+    if isinstance(ranking.get("soldText"), str) and ranking["soldText"].strip():
+        ranked_id = ranking.get("itemId") or ranking.get("id")
+        if not listing or not ranked_id or ranked_id == listing:
+            return ranking["soldText"], "ranking del catálogo; alcance del contador no verificado", "ranking"
+    return UNKNOWN, "alcance no verificado", UNKNOWN
+
+
+def listing_inputs(catalog, listings, source_data):
+    """Completa identidad faltante solo desde capturas utilizadas de la misma publicación.
+    Conserva el precio seleccionado por el motor y no mezcla otros catálogos."""
+    result = []
+    for row in listings:
+        if row.get("product_id") not in (None, catalog):
+            continue
+        item = dict(row)
+        for kind in ("products", "competition"):
+            for x in source_data.get(kind, []):
+                if (isinstance(x, dict) and item.get("id") and x.get("id") == item["id"]
+                        and x.get("product_id") == catalog and not item.get("seller_id") and x.get("seller_id")):
+                    item["seller_id"] = x["seller_id"]
+        result.append(item)
+    return result
+
+
 def trend_timing(trends, now):
     for t in trends or []:
         buckets = [[], []]
@@ -51,7 +103,7 @@ def trend_timing(trends, now):
 
 
 def analyze(catalog, listings, reviews, ranking, trends, now=None, coverage_evidence=None,
-            observed_comparable=False):
+            observed_comparable=False, source_data=None):
     now = now or datetime.now(timezone.utc)
     threshold = float(os.getenv("MOMENTUM_THRESHOLD_PCT", "30"))
     minimum = int(os.getenv("MIN_CL_REVIEWS_60D", "30"))
@@ -88,11 +140,13 @@ def analyze(catalog, listings, reviews, ranking, trends, now=None, coverage_evid
                     if any(w in text for w in words):
                         complaints[label] += 1
     # No actor has demonstrated exhaustive coverage. Counts are observed lower bounds.
+    listings = listing_inputs(catalog, listings, source_data or {})
     prices = [x["price"] for x in listings if x.get("currency") == "CLP"
               and isinstance(x.get("price"), (int, float)) and x["price"] > 0]
     sellers = {str(x["seller_id"]) for x in listings if x.get("seller_id")}
     first = listings[0] if listings else {}
     rank = next((x for x in (ranking or []) if x.get("productId") == catalog), {})
+    sold_text, sold_scope, sold_source = sales_evidence(catalog, first, rank, source_data)
     change = [(counts[i] / counts[i+1] - 1) * 100 if counts[i+1] else UNKNOWN
               for i in (0, 1)]
     comparable = bool(coverage_evidence and coverage_evidence.get("verified")
@@ -120,9 +174,8 @@ def analyze(catalog, listings, reviews, ranking, trends, now=None, coverage_evid
     return {"analysis_reference_at": now.astimezone(timezone.utc).isoformat(),
             "catalog": catalog, "title": first.get("title") or UNKNOWN,
             "listing": first.get("id") or UNKNOWN, "price_median_clp": median(prices) if prices else UNKNOWN,
-            "sold_text": rank.get("soldText") or
-                         (first.get("sold_quantity") if isinstance(first.get("sold_quantity"), str) else UNKNOWN),
-            "sold_scope": "publicación observada", "sellers_observed": len(sellers) if sellers else UNKNOWN,
+            "sold_text": sold_text, "sold_scope": sold_scope, "sold_source": sold_source,
+            "sellers_observed": len(sellers) if sellers else UNKNOWN,
             "counts_cl_30d": counts if unique else [UNKNOWN] * 3,
             "daily_observed": [n / 30 for n in counts] if unique else [UNKNOWN] * 3,
             "weekly_observed": [n * 7 / 30 for n in counts] if unique else [UNKNOWN] * 3,

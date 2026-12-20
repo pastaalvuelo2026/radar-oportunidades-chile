@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlparse
 from urllib.request import urlopen
 
 import agent
-from analysis_product import analyze
+from analysis_product import analyze, visible_sales, UNKNOWN
 
 CATEGORY_SOURCES = ("category_ranking", "category_sample")
 FINALISTS = 5
@@ -184,12 +184,40 @@ def select_finalists(ranking, sample):
     return sorted(candidates.values(), key=priority)[:FINALISTS]
 
 
+def category_sample_summary(data, used, finalists):
+    """Actividad visible de la muestra, independiente de los cinco finalistas."""
+    rows = {}
+    for row in data.get("category_sample", []):
+        if isinstance(row, dict) and row.get("id") and not sponsored(row):
+            rows.setdefault(str(row["id"]), row)
+    def quantity(row):
+        value = row.get("sold_quantity")
+        return value if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0 else None
+    ordered = sorted((x for x in rows.values() if quantity(x) is not None),
+                     key=lambda x: (-quantity(x), str(x["id"])))
+    chosen = {x["catalog"] for x in finalists}
+    return {"scope": "muestra de categoría, no ranking oficial ni ventas mensuales",
+            "publications_observed": len(rows),
+            "with_visible_sales": sum(visible_sales(x) != UNKNOWN for x in rows.values()),
+            "source": next((x for x in used if x["source"] == "category_sample"), {}),
+            "official_ranking_available": any(isinstance(x, dict) and catalog_id(x)
+                and isinstance(x.get("position"), int) and x["position"] > 0
+                for x in data.get("category_ranking", [])),
+            "highest_reported_counters": [{"title": x.get("title"), "catalog": catalog_id(x),
+                "listing": x["id"], "sold_text": visible_sales(x),
+                "listing_position": x.get("position"), "finalist": catalog_id(x) in chosen}
+                for x in ordered[:10]]}
+
+
 def ranking_for(entry, category):
     if not entry["ranking_position"]:
         return []
     return [{"productId": entry["catalog"], "position": entry["ranking_position"],
              "rankingCategoryId": category,
-             "soldText": next((r.get("soldText") for r in entry["rows"] if r.get("soldText")), None)}]
+             "itemId": next((r.get("itemId") for r in entry["rows"] if r.get("productId") == entry["catalog"]
+                             and r.get("position") == entry["ranking_position"] and r.get("soldText")), None),
+             "soldText": next((r.get("soldText") for r in entry["rows"] if r.get("productId") == entry["catalog"]
+                               and r.get("position") == entry["ranking_position"] and r.get("soldText")), None)}]
 
 
 def collect_category(db, run_id, category, url, deadline, previous_sources=(), min_captured_at=None):
@@ -212,6 +240,7 @@ def collect_category(db, run_id, category, url, deadline, previous_sources=(), m
                    else agent.cached(db, category, kind))
             if row and (not row["payload"] or (min_captured_at and row["captured_at"] < min_captured_at)):
                 row = None
+        reused = bool(row)
         if not row:
             if deadline and time.monotonic() > deadline - 35:
                 limitations.append(kind + ": tiempo insuficiente")
@@ -240,7 +269,12 @@ def collect_category(db, run_id, category, url, deadline, previous_sources=(), m
                 limitations.append(kind + ": " + type(exc).__name__)
                 continue
         data[kind] = row["payload"]
-        used.append({"source": kind, "run_id": row["actor_run_id"], "captured_at": str(row["captured_at"])})
+        if kind == "category_ranking" and not any(
+                isinstance(x, dict) and catalog_id(x) and isinstance(x.get("position"), int)
+                and x["position"] > 0 for x in row["payload"]):
+            limitations.append("Ranking oficial no disponible: la fuente no entregó posiciones verificables")
+        used.append({"source": kind, "run_id": row["actor_run_id"], "captured_at": str(row["captured_at"]),
+                     "acquisition": "reutilizada" if reused else "nueva extracción"})
     return data, limitations, used
 
 
@@ -255,7 +289,8 @@ def analyze_stored(db, catalog, data):
         x = item["data"]
         unique.setdefault(x.get("id"), x)
     return analyze(catalog, list(unique.values()), review_data, data.get("ranking"), data.get("trends"),
-                   observed_comparable=bool(reviews and len({str(x["raw_id"]) for x in reviews}) == 1))
+                   observed_comparable=bool(reviews and len({str(x["raw_id"]) for x in reviews}) == 1),
+                   source_data=data)
 
 
 def reconcile_failed_runs(db, run_id, results):
@@ -341,6 +376,7 @@ def run_category(url=None, run_id=None, deadline=None):
             receipts = previous.get("receipts", []) + reconcile_failed_runs(db, run_id, previous.get("results", {}))
             data, limitations, used = collect_category(db, run_id, category, url, deadline, previous.get("sources", []))
             finalists = select_finalists(data.get("category_ranking", []), data.get("category_sample", []))
+            discovery_summary = category_sample_summary(data, used, finalists)
             if not finalists:
                 limitations.append("Sin catálogos identificados en las fuentes disponibles")
             old_sources = {(x["source"], x["run_id"]) for x in previous.get("sources", [])}
@@ -365,7 +401,9 @@ def run_category(url=None, run_id=None, deadline=None):
                 title = next((x.get("title") for x in sources.get("products", [])
                               if x.get("product_id") == resolved), None)
                 context, _ = safe_enrich(db, run_id, resolved, title, deadline)
-                product_used += [{"source": x["source"], "run_id": x["actor_run_id"]}
+                product_used += [{"source": x["source"], "run_id": x["actor_run_id"],
+                                  "captured_at": x.get("captured_at"),
+                                  "acquisition": "reutilizada" if x.get("reused") else "nueva extracción"}
                                  for x in context.get("sources", [])]
                 result = analyze_stored(db, resolved, sources)
                 result["market_context"] = context
@@ -396,7 +434,7 @@ def run_category(url=None, run_id=None, deadline=None):
                     limitations.append("Tiempo insuficiente para " + catalog + "; recuperar por ID")
                 details = {"kind": "category", "category": category, "results": results, "receipts": receipts,
                     "finalists": [e["catalog"] for e in finalists], "limitations": limitations,
-                    "sources": used, "lease_until": previous.get("lease_until")}
+                    "sources": used, "category_sample_summary": discovery_summary, "lease_until": previous.get("lease_until")}
                 db.execute("UPDATE research_runs SET details=%s::jsonb WHERE id=%s",
                            (json.dumps(details, ensure_ascii=False), run_id))
                 if catalog not in results:
@@ -434,12 +472,14 @@ def run_category(url=None, run_id=None, deadline=None):
                         and all(not x["limitations"] for x in results.values()))
             status = "complete" if complete else "partial"
             details = {"kind": "category", "category": category, "results": results, "receipts": receipts,
-                "finalists": [e["catalog"] for e in finalists], "limitations": limitations, "sources": used}
+                "finalists": [e["catalog"] for e in finalists], "limitations": limitations, "sources": used,
+                "category_sample_summary": discovery_summary}
             db.execute("""UPDATE research_runs SET status=%s,finished_at=now(),details=%s::jsonb WHERE id=%s""",
                        (status, json.dumps(details, ensure_ascii=False), run_id))
             return {"run_id": str(run_id), "category": category, "technical_status": status,
                 "finalists": list(results), "cost_usd": str(cost["cost_usd"]),
-                "reserved_usd": str(cost["reserved_usd"]), "limitations": limitations}
+                "reserved_usd": str(cost["reserved_usd"]), "limitations": limitations,
+                "category_sample_summary": discovery_summary}
         except Exception as exc:
             db.execute("""UPDATE research_runs SET status='partial',finished_at=now(),
                 details=jsonb_set(details,'{error_type}',to_jsonb(%s::text)) WHERE id=%s""",
