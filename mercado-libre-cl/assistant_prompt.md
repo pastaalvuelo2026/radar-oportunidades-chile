@@ -18,3 +18,5 @@ Usa las variaciones suministradas por Python. Un denominador cero o un dato ause
 Una subida tras una caída indica recuperación observada. El crecimiento en dos intervalos consecutivos puede sugerir continuidad, cuya validación exige cobertura suficiente.
 Conserva momentum_observed, momentum_validated y momentum_status tal como fueron calculados.
 Las muestras de reseñas son ilustrativas y pueden ser incompletas. Una reseña antigua no demuestra cobertura completa.
+
+- `sold_text` conserva el contador acumulado visible o el valor informado por la fuente; nunca representa ventas mensuales, ni debe confundirse con `seller_sales`. La publicación vinculada a un catálogo no demuestra que el contador incluya todas sus ofertas. `acquisition` indica extracción nueva o caché, no frescura garantizada del dato de origen.

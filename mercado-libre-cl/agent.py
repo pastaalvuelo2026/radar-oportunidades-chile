@@ -310,7 +310,7 @@ def collect(db, run_id, catalog, input_url, deadline=None, ranking_override=None
             if row:
                 data[kind] = row["payload"]
                 used.append({"source": kind, "run_id": row["actor_run_id"],
-                             "captured_at": str(row["captured_at"])})
+                             "captured_at": str(row["captured_at"]), "acquisition": "reutilizada"})
             continue
         if kind == "ranking" and ranking_override is not None:
             data["ranking"] = ranking_override
@@ -328,6 +328,7 @@ def collect(db, run_id, catalog, input_url, deadline=None, ranking_override=None
                else cached(db, catalog, kind))
         if not row and min_captured_at and kind == "reviews":
             row = cached_since(db, catalog, "review_backup", min_captured_at)
+        reused = bool(row)
         if not row:
             if not os.environ.get("APIFY_TOKEN"):
                 limitations.append(kind + ": sin caché vigente y APIFY_TOKEN no configurado")
@@ -375,7 +376,8 @@ def collect(db, run_id, catalog, input_url, deadline=None, ranking_override=None
         normalize(db, row)
         data[kind] = row["payload"]
         used.append({"source": row["source"], "run_id": row["actor_run_id"],
-                     "captured_at": str(row["captured_at"])})
+                     "captured_at": str(row["captured_at"]),
+                     "acquisition": "reutilizada" if reused else "nueva extracción"})
         if kind == "products":
             product = next((x for x in data[kind] if x.get("product_id") == catalog
                             or x.get("id") == catalog), {})
@@ -568,7 +570,9 @@ def run_research(url, deadline=None, resume_id=None):
             title = next((x.get("title") for x in data.get("products", [])
                           if x.get("product_id") == catalog), None)
             context, _ = safe_enrich(db, run_id, catalog, title, deadline)
-            used += [{"source": x["source"], "run_id": x["actor_run_id"]} for x in context.get("sources", [])]
+            used += [{"source": x["source"], "run_id": x["actor_run_id"], "captured_at": x.get("captured_at"),
+                      "acquisition": "reutilizada" if x.get("reused") else "nueva extracción"}
+                     for x in context.get("sources", [])]
             mark_progress(db, run_id, "analysis")
             reviews = db.execute("SELECT data,raw_id FROM review_events WHERE catalog_id=%s", (catalog,)).fetchall()
             review_data = []
@@ -584,7 +588,7 @@ def run_research(url, deadline=None, resume_id=None):
             observed_comparable = bool(reviews and len({str(x["raw_id"]) for x in reviews}) == 1)
             result = analyze(catalog, list(unique.values()), review_data,
                              data.get("ranking"), data.get("trends"),
-                             observed_comparable=observed_comparable)
+                             observed_comparable=observed_comparable, source_data=data)
             cost = db.execute("SELECT cost_usd FROM research_runs WHERE id=%s", (run_id,)).fetchone()["cost_usd"]
             result["market_context"] = context
             radar, control = sheet_rows(catalog, url, data, result, run_id, used, limitations, float(cost))

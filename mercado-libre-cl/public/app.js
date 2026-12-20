@@ -108,7 +108,7 @@ async function showDetail(catalog) {
     if(p.image){const img=el("img");img.src=p.image;img.alt="";img.referrerPolicy="no-referrer";hero.append(img)}
     const head=el("div");head.append(el("h2",fmt(p.title)),el("p",p.catalog+" · "+date(p.date)),safeLink("Ver producto",p.url));hero.append(head);box.append(hero,lights(p.signals));
     const grid=el("div",null,"grid");
-    grid.append(panel("Demanda",[["Momentum observado",p.momentum_observed],["Momentum validado",p.momentum_validated],["Vendidos",p.sold_text],["Alcance",p.sold_scope],["Cobertura",p.coverage]]));
+    grid.append(panel("Demanda",[["Momentum observado",p.momentum_observed],["Momentum validado",p.momentum_validated],["Vendidos visibles (no mensuales)",p.sold_text],["Alcance",p.sold_scope],["Fuente vendidos",p.sold_source],["Cobertura",p.coverage]]));
     const m=typeof p.market_context==="object"?p.market_context:{};
     grid.append(panel("Competencia",[["Precio mediano CLP",money(p.price_median_clp)],["Catálogo",m.catalog_competition],["Concepto",m.direct_competition],["Metodología",m.methodology],["Limitaciones",m.limitations]]));
     grid.append(panel("Tendencia",[["Concepto",m.concept],["Trends Chile",m.trends],["Timing del producto",p.timing],["Alcance",m.comparison_policy]]));
@@ -132,10 +132,24 @@ async function showDetail(catalog) {
       chart.append(el("p","Lectura observada: "+fmt(t.observed_description)));
       box.append(chart);
     }
-    box.append(panel("Capturas y fuentes",[["Historial",p.history],["Fuentes",p.sources]]));
+    box.append(panel("Capturas y fuentes",[["Historial",p.history],["Fuentes",p.sources],["Frescura","La fecha de captura corresponde a la obtención del actor; no garantiza la actualización del dato de origen."]]));
     const chat=el("button","Consultar este producto");chat.addEventListener("click",()=>{page("chat");for(const o of $("chat-products").options)o.selected=o.value===catalog});box.append(chat);
     box.scrollIntoView({behavior:"smooth",block:"start"});
   } catch(e){notice(e.message)}
+}
+function categorySample(summary) {
+  if (!summary || typeof summary!=="object") return null;
+  const box=panel("Actividad visible de la categoría",[
+    ["Alcance",summary.scope],["Publicaciones observadas",summary.publications_observed],
+    ["Con contador visible",summary.with_visible_sales],
+    ["Ranking oficial",summary.official_ranking_available?"Disponible":"No disponible"],
+    ["Fuente",summary.source]]);
+  const list=el("ul");
+  for(const x of summary.highest_reported_counters || []){
+    const row=el("li",fmt(x.title)+" · "+fmt(x.sold_text)+(x.finalist?" · finalista":" · fuera de los finalistas"));
+    row.append(document.createTextNode(" · posición de listado: "+fmt(x.listing_position)));list.append(row);
+  }
+  box.append(list);return box;
 }
 async function loadHistory() {
   const r=await api("history"), box=$("runs");box.replaceChildren();
@@ -145,6 +159,7 @@ async function loadHistory() {
     if(run.recoverable && (!run.kind || run.kind==="category")) {
       const b=el("button","Recuperar investigación","secondary");b.addEventListener("click",()=>resume(run.id,b));item.append(el("br"),b);
     }
+    const activity=categorySample(run.category_sample_summary);if(activity)item.append(activity);
     box.append(item);
   }
   if(!box.children.length)box.append(el("p","Sin investigaciones guardadas."));
@@ -195,6 +210,7 @@ async function runAction(action,payload,button) {
     const r=await api(action,payload);
     $("progress-phase").textContent="Estado final: "+fmt(r.technical_status);
     box.replaceChildren(panel("Resultado técnico",[["ID",r.run_id],["Estado",r.technical_status],["Costo USD",r.cost_usd],["Reservado USD",r.reserved_usd],["Finalistas",r.finalists],["Limitaciones",r.limitations]]));
+    const activity=categorySample(r.category_sample_summary);if(activity)box.append(activity);
     await refresh();await loadHistory();const b=el("button","Ver historial","secondary");b.addEventListener("click",()=>page("history"));box.append(b);
   } catch(e){
     $("progress-phase").textContent="Resultado sin confirmar";

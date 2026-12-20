@@ -21,10 +21,37 @@ class ProductTests(unittest.TestCase):
                    "currency": "CLP", "price": 40656}
         result = analyze("MLC2097460530", [listing], [], [], [], NOW)
         self.assertEqual(result["sold_text"], "+50 vendidos")
-        self.assertEqual(result["sold_scope"], "catálogo observado")
+        self.assertEqual(result["sold_scope"], "publicación observada (catálogo identificado)")
         listing.pop("subtitle")
         self.assertEqual(analyze("MLC2097460530", [listing], [], [], [], NOW)["sold_text"],
                          "50 vendidos (valor informado por fuente)")
+
+    def test_squishys_real_capture_projection_and_no_seller_sales(self):
+        # Proyección de campos leídos de Neon el 20-12-2026, no extracción nueva.
+        catalog = "MLC2097460530"
+        product = {"id": "MLC2104369723", "product_id": catalog, "price": 40657,
+                   "currency": "CLP", "subtitle": "Nuevo  |  +50 vendidos",
+                   "sold_quantity": 50, "seller_id": 2405118602, "seller_sales": "+1000"}
+        newest = {"id": product["id"], "product_id": catalog, "price": 40656,
+                  "currency": "CLP", "sold_quantity": 50}
+        unrelated = {"id": "MLC4045562394", "product_id": "MLC2071266612",
+                     "price": 6690, "currency": "CLP", "sold_quantity": 100}
+        r = analyze(catalog, [newest, unrelated], [], [], [], NOW,
+                    source_data={"products": [product], "competition": [unrelated, newest]})
+        self.assertEqual(r["sold_text"], "+50 vendidos")
+        self.assertEqual(r["sold_source"], "products")
+        self.assertEqual(r["price_median_clp"], 40656)
+        self.assertEqual(r["sellers_observed"], 1)
+        self.assertEqual(r["momentum_validated"], "no evaluable")
+        # Fixtures sintéticos: ni otro catálogo ni el contador del vendedor son sustitutos.
+        bare = {"id": product["id"], "product_id": catalog, "seller_sales": "+1000"}
+        other = dict(product, product_id="MLC999")
+        other_listing = dict(product, id="MLC999")
+        rank = {"productId": catalog, "itemId": "MLC999", "soldText": "+5000 vendidos"}
+        self.assertEqual(analyze(catalog, [bare], [], [rank], [], NOW,
+            source_data={"products": [other, other_listing]})["sold_text"], "no sé")
+        rank["itemId"] = bare["id"]
+        self.assertEqual(analyze(catalog, [bare], [], [rank], [], NOW)["sold_text"], "+5000 vendidos")
 
     def test_url_validation(self):
         self.assertEqual(catalog_from_url("https://www.mercadolibre.cl/p/MLC123"), "MLC123")

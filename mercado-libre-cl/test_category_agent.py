@@ -45,6 +45,20 @@ class CategoryTests(unittest.TestCase):
         self.assertEqual(plan["shared_max_usd"], 2)
         self.assertFalse(plan["network_extractions"])
 
+    def test_category_activity_separate_from_finalists_and_ranking(self):
+        # Fixtures sintéticos: la publicación con más ventas puede quedar fuera.
+        rows = [{"id": "MLC1", "product_id": "MLC10", "sold_quantity": 50, "position": 1},
+                {"id": "MLC2", "product_id": "MLC20", "sold_quantity": 5000, "position": 15},
+                {"id": "MLC3", "product_id": "MLC30", "sold_quantity": 9000, "is_ad": True}]
+        summary = category.category_sample_summary({"category_sample": rows + rows,
+            "category_ranking": [{"ok": False, "error": "blocked"}]},
+            [{"source": "category_sample", "acquisition": "reutilizada"}], [{"catalog": "MLC10"}])
+        self.assertFalse(summary["official_ranking_available"])
+        self.assertEqual(summary["publications_observed"], 2)
+        self.assertEqual(summary["highest_reported_counters"][0]["catalog"], "MLC20")
+        self.assertFalse(summary["highest_reported_counters"][0]["finalist"])
+        self.assertEqual(summary["source"]["acquisition"], "reutilizada")
+
     def test_listing_path(self):
         fixture = {"path_from_root": [
             {"id": "MLC1071", "name": "Mascotas"}, {"id": "MLC1072", "name": "Perros"},
