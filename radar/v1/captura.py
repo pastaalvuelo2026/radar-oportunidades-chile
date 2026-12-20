@@ -25,6 +25,47 @@ def _number(value: Any) -> float | None:
         return None
 
 
+def normalize_meli_row(row: dict[str, Any]) -> dict[str, Any]:
+    """Admite variantes de Apify sin modificar el registro original."""
+    result = dict(row)
+    aliases = {
+        "itemId": ("item_id", "id"),
+        "productId": ("product_id", "catalog_product_id"),
+        "url": ("link", "permalink"),
+        "soldQuantity": ("sold_quantity", "vendidos_texto"),
+        "reviewCount": ("reviews_count", "review_count"),
+    }
+    for target, sources in aliases.items():
+        if result.get(target) is None:
+            for source in sources:
+                if result.get(source) is not None:
+                    result[target] = result[source]
+                    break
+    return result
+
+
+def source_freshness(items: list[dict[str, Any]]) -> dict[str, Any]:
+    """Distingue fechas informadas por la fuente de la fecha del run."""
+    dates = []
+    for row in items:
+        value = row.get("scrapedAt") or row.get("scraped_at")
+        if not isinstance(value, str):
+            continue
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if parsed.tzinfo is not None:
+            dates.append(parsed.astimezone(timezone.utc))
+    return {
+        "registros_con_fecha_fuente": len(dates),
+        "registros_sin_fecha_fuente": len(items) - len(dates),
+        "fecha_fuente_mas_antigua": min(dates).isoformat() if dates else None,
+        "fecha_fuente_mas_reciente": max(dates).isoformat() if dates else None,
+        "estado": "fecha_fuente_informada" if dates else "frescura_fuente_no_verificada",
+    }
+
+
 def _id_for(platform: str, row: dict[str, Any]) -> tuple[str | None, str, str]:
     if platform == "mercadolibre_cl":
         item_id = str(row.get("itemId") or row.get("id") or "") or None
@@ -73,6 +114,8 @@ def listing_observations(
     """Convierte una ficha en métricas con IDs locales y alcance conservador."""
     if platform not in {"mercadolibre_cl", "falabella_cl"}:
         raise ValueError(f"Fuente no soportada en v1: {platform}")
+    if platform == "mercadolibre_cl":
+        row = normalize_meli_row(row)
     local_id, listing_key, catalog_id = _id_for(platform, row)
     if not local_id or not listing_key:
         return []
@@ -154,13 +197,16 @@ def platform_summary(platform: str, items: list[dict[str, Any]], *, canonical_co
     catalog_sales: list[str] = []
     relevant = 0
     for row in items:
+        if platform == "mercadolibre_cl":
+            row = normalize_meli_row(row)
         title = str(row.get("title") or row.get("name") or "")
-        if _confidence(canonical_concept, title) >= 0.67:
+        is_relevant = _confidence(canonical_concept, title) >= 0.67
+        if is_relevant:
             relevant += 1
         price = row.get("price") if platform == "mercadolibre_cl" else (
             row.get("best_price_clp") or row.get("internet_price_clp") or row.get("price_clp")
         )
-        if _number(price) is not None:
+        if is_relevant and _number(price) is not None:
             prices.append(float(price))
         seller_id = row.get("seller_id")
         if seller_id:
@@ -173,6 +219,7 @@ def platform_summary(platform: str, items: list[dict[str, Any]], *, canonical_co
                 direct_sales += 1
     return {
         "publicaciones_observadas": len(items), "publicaciones_con_relevancia_lexica": relevant,
+        "frescura": source_freshness(items),
         "precios_clp": {"n": len(prices), "mediana": median(prices) if prices else None},
         "vendedores_unicos_identificados": len(sellers) if sellers else None,
         "contadores_vendidos_publicacion_observados": direct_sales,

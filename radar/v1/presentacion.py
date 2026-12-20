@@ -11,7 +11,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
-from .captura import _confidence
+from .captura import _confidence, normalize_meli_row
 
 
 DEFAULT_CONFIG = Path(__file__).with_name("config_v1.json")
@@ -72,6 +72,7 @@ def build_publication_rows(listings: Iterable[dict[str, Any]], *, concept_id: st
     review_stats = review_stats or {}
     rows = []
     for row in sorted(listings, key=lambda item: int(item.get("position") or item.get("posicion") or 10**9)):
+        row = normalize_meli_row(row)
         item_id = str(row.get("itemId") or row.get("item_id") or row.get("id") or "")
         if not item_id:
             continue
@@ -80,6 +81,9 @@ def build_publication_rows(listings: Iterable[dict[str, Any]], *, concept_id: st
         stats = review_stats.get(item_id, {})
         catalog_id = row.get("productId") or row.get("catalog_product_id")
         sold = row.get("soldQuantity", row.get("vendidos_texto"))
+        subtitle = row.get("subtitle")
+        if sold is not None and isinstance(subtitle, str) and "vendidos" in subtitle.lower():
+            sold = subtitle.split("|")[-1].strip()
         # El payload disponible no permite verificar el alcance vendedor/listing.
         sold_scope = "desconocido" if sold not in (None, "") else "—"
         # A display name in ``seller`` is not a seller identifier.

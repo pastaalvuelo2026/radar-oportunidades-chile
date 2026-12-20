@@ -2,6 +2,10 @@
 
 ## Investigar un concepto
 
+Para búsquedas de Mercado Libre, conservar el contador visible de ventas y su alcance. El código admite `soldQuantity` y `sold_quantity`. Un contador de catálogo puede reunir ofertas de varios vendedores y su período suele ser desconocido.
+
+Comparar precios de publicaciones relevantes al concepto. La relevancia automática es léxica y requiere revisión cuando los títulos sean ambiguos. La fecha del run indica cuándo se ejecutó Apify. Si la fuente no informa `scrapedAt`, la frescura de los datos de origen queda sin verificar. Revisar los resultados guardados antes de reutilizarlos y señalar la fecha de captura disponible.
+
 Interpretá la solicitud en lenguaje natural y aclarala si es demasiado amplia. Antes de ejecutar un actor, consultá tarifas y tipo de cambio vigentes, explicá el costo y respetá las autorizaciones y topes acordados con el usuario. Una solicitud expresa de búsqueda autoriza la búsqueda dentro de los límites acordados; una autorización para enriquecer es independiente. Nunca levantes un gate ni apliques un override sin autorización explícita.
 
 El código actual expone `ResearchOrchestrator.run`, no métodos separados de búsqueda y resolución. Desde la raíz del repositorio, con `DATABASE_URL`, `APIFY_TOKEN` y `psycopg` configurados, la construcción y cotización tienen esta forma. Consultar tarifas usa la red; el ejemplo no lanza actores:

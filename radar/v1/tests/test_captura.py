@@ -4,6 +4,31 @@ from radar.v1.captura import build_diagnostic, listing_observations, platform_su
 
 
 class CaptureNormalizationTests(unittest.TestCase):
+    def test_apify_catalog_fields_and_unrelated_prices(self):
+        rows = [
+            {"id": "MLC2104369723", "product_id": "MLC2097460530",
+             "title": "Squishy antiestrés 8 piezas", "price": 40656,
+             "sold_quantity": 50, "reviews_count": 9,
+             "link": "https://www.mercadolibre.cl/p/MLC2097460530"},
+            {"id": "MLC2", "title": "Brocas para metal", "price": 6690},
+        ]
+        obs = listing_observations("mercadolibre_cl", rows[0], canonical_concept="squishy antiestrés",
+                                   actor_id="actor", actor_version="1", run_id="r", index=0)
+        sold = next(o for o in obs if o["metrica"] == "vendidos_texto")
+        self.assertEqual(sold["valor_normalizado"]["contador_original"], 50)
+        self.assertEqual(sold["alcance"], "catalogo")
+        summary = platform_summary("mercadolibre_cl", rows, canonical_concept="squishy antiestrés")
+        self.assertEqual(summary["precios_clp"], {"n": 1, "mediana": 40656})
+        self.assertEqual(summary["frescura"]["estado"], "frescura_fuente_no_verificada")
+
+    def test_source_timestamp_is_distinct_from_query_time(self):
+        summary = platform_summary("mercadolibre_cl", [
+            {"id": "MLC1", "title": "Squishy", "scrapedAt": "2026-12-19T12:00:00Z"},
+            {"id": "MLC2", "title": "Squishy"},
+        ], canonical_concept="squishy")
+        self.assertEqual(summary["frescura"]["registros_con_fecha_fuente"], 1)
+        self.assertEqual(summary["frescura"]["registros_sin_fecha_fuente"], 1)
+
     def test_catalog_sales_counter_is_not_attributed_to_individual_listing(self):
         row = {"itemId": "MLC1", "productId": "MLC99", "title": "Comedero lento para perros",
                "price": 10000, "currency": "CLP", "siteId": "MLC", "soldQuantity": 500,
