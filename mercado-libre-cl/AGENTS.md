@@ -28,3 +28,6 @@
 - Mantener las instrucciones del asistente bajo control de versiones. Configurar proveedor, modelo, credenciales y presupuesto solo en Vercel.
 - Registrar el consumo de IA por separado en research_runs con kind=ai_usage. No activar respaldo ni inferencia sin credencial y presupuesto.
 - No modificar el seguimiento programado del 26 de diciembre ni declarar validada la comparación antes de su ejecución real.
+
+- Versionar la política de selección de finalistas: priorizar ranking oficial válido; usar hasta tres señales de contadores acumulados por publicación identificada y completar con reseñas/valoraciones/listado si quedan plazas. Conservar el plan y fuentes de cada investigación al recuperar; no recalcular selecciones históricas.
+- La reseña chilena más antigua de una captura es evidencia de actividad del catálogo, nunca fecha de creación de la publicación. No habilitar actores de antigüedad sin evidencia real de identidad y fecha, ni relajar el control efectivo de gasto.

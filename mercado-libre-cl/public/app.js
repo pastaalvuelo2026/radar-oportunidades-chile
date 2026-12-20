@@ -110,6 +110,13 @@ async function showDetail(catalog) {
     const grid=el("div",null,"grid");
     grid.append(panel("Demanda",[["Momentum observado",p.momentum_observed],["Momentum validado",p.momentum_validated],["Vendidos visibles (no mensuales)",p.sold_text],["Alcance",p.sold_scope],["Fuente vendidos",p.sold_source],["Cobertura",p.coverage]]));
     const m=typeof p.market_context==="object"?p.market_context:{};
+    if(p.catalog_activity_evidence && typeof p.catalog_activity_evidence==="object"){
+      const a=p.catalog_activity_evidence;
+      grid.append(panel("Antigüedad y evidencia histórica",[
+        ["Fecha de creación de la publicación",fmt(a.listing_created_at)],
+        ["Reseña chilena más antigua de la captura",a.earliest_cl_review_in_capture==="no sé"?"no sé":date(a.earliest_cl_review_in_capture)],
+        ["Alcance",a.scope],["Fuente",a.actor_run_id || unknown]]));
+    }
     grid.append(panel("Competencia",[["Precio mediano CLP",money(p.price_median_clp)],["Catálogo",m.catalog_competition],["Concepto",m.direct_competition],["Metodología",m.methodology],["Limitaciones",m.limitations]]));
     grid.append(panel("Tendencia",[["Concepto",m.concept],["Trends Chile",m.trends],["Timing del producto",p.timing],["Alcance",m.comparison_policy]]));
     grid.append(panel("Decisión",[["Recomendación",p.decision],["Justificación",p.reason],["Confianza",p.confidence],["Quejas",p.complaints],["Diferenciación",p.differentiation],["Próximo seguimiento",p.next_followup]]));
@@ -144,6 +151,15 @@ function categorySample(summary) {
     ["Con contador visible",summary.with_visible_sales],
     ["Ranking oficial",summary.official_ranking_available?"Disponible":"No disponible"],
     ["Fuente",summary.source]]);
+  if(summary.selector_version) {
+    box.append(el("p","Método de selección: "+summary.selector_version));
+    const selected=el("ul");
+    for(const x of summary.selection_plan || []) {
+      const evidence=x.sales_evidence;
+      selected.append(el("li",fmt(x.catalog)+" · "+fmt(x.reason)+(evidence?" · contador informado: "+fmt(evidence.text)+" ("+fmt(evidence.listing)+")":"")));
+    }
+    box.append(selected);
+  }
   const list=el("ul");
   for(const x of summary.highest_reported_counters || []){
     const row=el("li",fmt(x.title)+" · "+fmt(x.sold_text)+(x.finalist?" · finalista":" · fuera de los finalistas"));

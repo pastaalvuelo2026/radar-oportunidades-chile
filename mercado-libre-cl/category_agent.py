@@ -11,6 +11,7 @@ from urllib.request import urlopen
 
 import agent
 from analysis_product import analyze, visible_sales, UNKNOWN
+import selection_policy as policy
 
 CATEGORY_SOURCES = ("category_ranking", "category_sample")
 FINALISTS = 5
@@ -151,8 +152,8 @@ def sponsored(row):
     return any(row.get(key) is True for key in ("isAd", "is_ad", "sponsored", "isSponsored"))
 
 
-def select_finalists(ranking, sample):
-    """Orden estable por ranking, señales observadas e ID; patrocinados excluidos."""
+def select_finalists(ranking, sample, version=policy.CURRENT, previous_plan=None):
+    """Conserva v1 para recuperar investigaciones ya iniciadas; v2 solo para nuevas."""
     candidates = {}
     for source, rows in (("ranking", ranking), ("search", sample)):
         for row in rows:
@@ -164,7 +165,7 @@ def select_finalists(ranking, sample):
             entry = candidates.setdefault(catalog, {"catalog": catalog, "ranking_position": None,
                 "search_position": None, "listing_position": None, "rating": None, "reviews_count": None, "rows": []})
             position = row.get("position")
-            if isinstance(position, int) and position > 0:
+            if isinstance(position, int) and not isinstance(position, bool) and position > 0:
                 field = ("ranking_position" if source == "ranking" else
                          "search_position" if row.get("source") == "search" else "listing_position")
                 old = entry[field]
@@ -176,23 +177,41 @@ def select_finalists(ranking, sample):
                         entry[dest] = max(entry[dest], value) if entry[dest] is not None else value
                         break
             entry["rows"].append(row)
+            if source == "search":
+                policy.attach_sample_evidence(entry, row)
     def priority(entry):
         return (entry["ranking_position"] or float("inf"),
                 -(entry["reviews_count"] if entry["reviews_count"] is not None else -1),
                 -(entry["rating"] if entry["rating"] is not None else -1),
                 entry["search_position"] or entry["listing_position"] or float("inf"), entry["catalog"])
-    return sorted(candidates.values(), key=priority)[:FINALISTS]
+    if previous_plan:
+        # Mantener IDs de la selección original incluso cuando una fuente ya no responde.
+        # El resultado ya guardado nunca se sustituye por otro catálogo en una recuperación.
+        entries = []
+        for remembered in previous_plan[:FINALISTS]:
+            catalog = remembered["catalog"]
+            if catalog in {e["catalog"] for e in entries}:
+                continue
+            entry = candidates.get(catalog, {"catalog": catalog, "ranking_position": None,
+                "search_position": None, "listing_position": None, "rating": None,
+                "reviews_count": None, "rows": []})
+            if version == policy.CURRENT:
+                entry["selection_reason"] = remembered.get("reason", "selección previa conservada")
+                entry["sales_evidence"] = remembered.get("sales_evidence")
+            entries.append(entry)
+        return entries
+    return policy.select(candidates.values(), priority, FINALISTS, version)
 
 
-def category_sample_summary(data, used, finalists):
+def category_sample_summary(data, used, finalists, version=policy.CURRENT, selection_plan=None):
     """Actividad visible de la muestra, independiente de los cinco finalistas."""
     rows = {}
     for row in data.get("category_sample", []):
         if isinstance(row, dict) and row.get("id") and not sponsored(row):
             rows.setdefault(str(row["id"]), row)
     def quantity(row):
-        value = row.get("sold_quantity")
-        return value if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0 else None
+        evidence = policy.sample_counter(row)
+        return evidence["counter"] if evidence is not None else None
     ordered = sorted((x for x in rows.values() if quantity(x) is not None),
                      key=lambda x: (-quantity(x), str(x["id"])))
     chosen = {x["catalog"] for x in finalists}
@@ -200,6 +219,8 @@ def category_sample_summary(data, used, finalists):
             "publications_observed": len(rows),
             "with_visible_sales": sum(visible_sales(x) != UNKNOWN for x in rows.values()),
             "source": next((x for x in used if x["source"] == "category_sample"), {}),
+            "selector_version": version,
+            "selection_plan": selection_plan if selection_plan is not None else [policy.selection_note(e) for e in finalists],
             "official_ranking_available": any(isinstance(x, dict) and catalog_id(x)
                 and isinstance(x.get("position"), int) and x["position"] > 0
                 for x in data.get("category_ranking", [])),
@@ -357,16 +378,16 @@ def run_category(url=None, run_id=None, deadline=None):
                     AND details->>'kind'='category' AND catalog_id LIKE 'MLC%%'
                     ORDER BY started_at DESC LIMIT 1""", (url,)).fetchone()
                 category = known["catalog_id"] if known else "url:" + hashlib.sha256(url.encode()).hexdigest()
-            prior = db.execute("""SELECT id,status FROM research_runs WHERE catalog_id=%s
+            prior = db.execute("""SELECT id,status,details->>'selector_version' AS selector_version FROM research_runs WHERE catalog_id=%s
                 AND details->>'kind'='category'
                 AND started_at > now()-interval '24 hours' ORDER BY started_at DESC LIMIT 1""",
                 (category,)).fetchone()
-            if prior and prior["status"] in ("running", "partial"):
+            if policy.should_resume(prior):
                 return run_category(run_id=prior["id"], deadline=deadline)
             run_id = uuid.uuid4()
             db.execute("""INSERT INTO research_runs(id,catalog_id,url,status,details)
                 VALUES (%s,%s,%s,'running',%s::jsonb)""",
-                (run_id, category, url, json.dumps({"kind": "category", "lease_until":
+                       (run_id, category, url, json.dumps({"kind": "category", "selector_version": policy.CURRENT, "lease_until":
                   datetime.fromtimestamp(datetime.now(timezone.utc).timestamp() + 300, timezone.utc).isoformat()})))
         previous = db.execute("SELECT details FROM research_runs WHERE id=%s", (run_id,)).fetchone()["details"]
         try:
@@ -375,13 +396,29 @@ def run_category(url=None, run_id=None, deadline=None):
                 category = bootstrap_category(db, run_id, url, category, deadline)
             receipts = previous.get("receipts", []) + reconcile_failed_runs(db, run_id, previous.get("results", {}))
             data, limitations, used = collect_category(db, run_id, category, url, deadline, previous.get("sources", []))
-            finalists = select_finalists(data.get("category_ranking", []), data.get("category_sample", []))
-            discovery_summary = category_sample_summary(data, used, finalists)
+            selector_version = previous.get("selector_version") or policy.LEGACY
+            pinned = previous.get("selection_plan") or [{"catalog": c} for c in previous.get("finalists", [])]
+            selection_sources = (previous.get("selection_sources") or previous.get("sources", [])) if pinned else used
+            finalists = select_finalists(data.get("category_ranking", []), data.get("category_sample", []),
+                                         version=selector_version, previous_plan=pinned)
+            selection_plan = (pinned if pinned else [policy.selection_note(e) for e in finalists])
+            discovery_summary = category_sample_summary(data, used, finalists, selector_version, selection_plan)
+            discovery_summary["selection_sources"] = selection_sources
             if not finalists:
                 limitations.append("Sin catálogos identificados en las fuentes disponibles")
             old_sources = {(x["source"], x["run_id"]) for x in previous.get("sources", [])}
             new_sources = {(x["source"], x["run_id"]) for x in used}
             results = previous.get("results", {}) if old_sources == new_sources else {}
+            selected_ids = {e["catalog"] for e in finalists}
+            results = {c: item for c, item in results.items() if c in selected_ids}
+            # Guardar el plan antes de enriquecer, para reanudar con los mismos IDs.
+            checkpoint = dict(previous, kind="category", category=category, receipts=receipts,
+                              finalists=[e["catalog"] for e in finalists], results=results,
+                              selector_version=selector_version, selection_plan=selection_plan,
+                              selection_sources=selection_sources,
+                              sources=used, limitations=limitations, category_sample_summary=discovery_summary)
+            db.execute("UPDATE research_runs SET details=%s::jsonb WHERE id=%s",
+                       (json.dumps(checkpoint, ensure_ascii=False), run_id))
             for entry in finalists:
                 catalog = entry["catalog"]
                 if catalog in results and not results[catalog].get("limitations"):
@@ -406,8 +443,14 @@ def run_category(url=None, run_id=None, deadline=None):
                                   "acquisition": "reutilizada" if x.get("reused") else "nueva extracción"}
                                  for x in context.get("sources", [])]
                 result = analyze_stored(db, resolved, sources)
+                from activity_evidence import catalog_activity
+                result["catalog_activity_evidence"] = catalog_activity(
+                    resolved, sources, product_used, result["analysis_reference_at"])
                 result["market_context"] = context
                 result["category"] = category
+                result["selection_evidence"] = {"selector_version": selector_version,
+                    **next((e for e in selection_plan if e["catalog"] == catalog), {"catalog": catalog}),
+                    "sources": selection_sources}
                 result["search_position"] = entry["search_position"]
                 result["listing_position"] = entry["listing_position"]
                 full = [x.get("is_full") if isinstance(x.get("is_full"), bool)
@@ -434,6 +477,8 @@ def run_category(url=None, run_id=None, deadline=None):
                     limitations.append("Tiempo insuficiente para " + catalog + "; recuperar por ID")
                 details = {"kind": "category", "category": category, "results": results, "receipts": receipts,
                     "finalists": [e["catalog"] for e in finalists], "limitations": limitations,
+                    "selector_version": selector_version, "selection_plan": selection_plan,
+                    "selection_sources": selection_sources,
                     "sources": used, "category_sample_summary": discovery_summary, "lease_until": previous.get("lease_until")}
                 db.execute("UPDATE research_runs SET details=%s::jsonb WHERE id=%s",
                            (json.dumps(details, ensure_ascii=False), run_id))
@@ -472,6 +517,8 @@ def run_category(url=None, run_id=None, deadline=None):
                         and all(not x["limitations"] for x in results.values()))
             status = "complete" if complete else "partial"
             details = {"kind": "category", "category": category, "results": results, "receipts": receipts,
+                "selector_version": selector_version, "selection_plan": selection_plan,
+                "selection_sources": selection_sources,
                 "finalists": [e["catalog"] for e in finalists], "limitations": limitations, "sources": used,
                 "category_sample_summary": discovery_summary}
             db.execute("""UPDATE research_runs SET status=%s,finished_at=now(),details=%s::jsonb WHERE id=%s""",
