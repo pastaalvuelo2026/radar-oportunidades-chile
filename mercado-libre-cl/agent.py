@@ -589,6 +589,9 @@ def run_research(url, deadline=None, resume_id=None):
             result = analyze(catalog, list(unique.values()), review_data,
                              data.get("ranking"), data.get("trends"),
                              observed_comparable=observed_comparable, source_data=data)
+            from activity_evidence import catalog_activity
+            result["catalog_activity_evidence"] = catalog_activity(
+                catalog, data, used, result["analysis_reference_at"])
             cost = db.execute("SELECT cost_usd FROM research_runs WHERE id=%s", (run_id,)).fetchone()["cost_usd"]
             result["market_context"] = context
             radar, control = sheet_rows(catalog, url, data, result, run_id, used, limitations, float(cost))

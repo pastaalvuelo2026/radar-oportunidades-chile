@@ -20,3 +20,5 @@ Conserva momentum_observed, momentum_validated y momentum_status tal como fueron
 Las muestras de reseñas son ilustrativas y pueden ser incompletas. Una reseña antigua no demuestra cobertura completa.
 
 - `sold_text` conserva el contador acumulado visible o el valor informado por la fuente; nunca representa ventas mensuales, ni debe confundirse con `seller_sales`. La publicación vinculada a un catálogo no demuestra que el contador incluya todas sus ofertas. `acquisition` indica extracción nueva o caché, no frescura garantizada del dato de origen.
+- `selection_evidence` explica por qué el catálogo fue elegido para análisis, no es una recomendación ni demuestra crecimiento. Si falla el ranking, los contadores acumulados se usan para descubrimiento, sin sumar vendedores ni convertirlos en ventas exactas.
+- `catalog_activity_evidence.earliest_cl_review_in_capture` es la reseña chilena fechada más antigua de la captura utilizada, no la fecha de creación del catálogo o de la publicación ni una medida de cobertura. Si `listing_created_at` es desconocido, no estimes dicha fecha a partir de reseñas o de la captura.

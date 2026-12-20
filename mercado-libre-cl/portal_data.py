@@ -26,7 +26,8 @@ FIELDS = ("title", "listing", "price_median_clp", "sold_text", "sold_scope", "so
           "daily_observed", "weekly_observed", "momentum", "momentum_status", "momentum_observed",
           "momentum_validated", "variation_observed_pct", "ranking_position", "ranking_category",
           "category", "sellers_observed", "competition", "full_observed", "trends", "timing",
-          "confidence", "decision", "reason", "signals", "complaints", "differentiation", "coverage")
+          "confidence", "decision", "reason", "signals", "complaints", "differentiation", "coverage",
+          "selection_evidence", "catalog_activity_evidence")
 
 
 def image_url(value):
