@@ -139,4 +139,3 @@ Despliegue final Vercel dpl_273P7hihEWYVw36mbgXYApMnJMhD. Estado READY y endpoin
 - El análisis reconoce el subtítulo visible y el contador numérico de Apify. El alcance se indica como catálogo cuando la fuente identifica el catálogo. El contador no representa ventas mensuales.
 - El motor solo normaliza publicaciones del catálogo investigado. Las filas ajenas de la búsqueda de competencia quedan en el registro original y no forman parte de la mediana del producto.
 - Las fuentes pueden reutilizar capturas vigentes. La fecha del run de Apify no acredita por sí sola la frescura de origen.
-
