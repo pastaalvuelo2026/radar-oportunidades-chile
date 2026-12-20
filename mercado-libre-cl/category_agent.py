@@ -53,7 +53,7 @@ def category_input(url):
 
 def slug(value):
     value = unicodedata.normalize("NFKD", str(value)).encode("ascii", "ignore").decode().lower()
-    words = [w for w in re.findall(r"[a-z0-9]+", value) if w not in {"y", "de", "del", "para"}]
+    words = [w for w in re.findall(r"[a-z0-9]+", value) if w not in {"y", "e", "de", "del", "para"}]
     joined = "".join(words)
     return "mascotas" if joined == "animalesmascotas" else joined
 
