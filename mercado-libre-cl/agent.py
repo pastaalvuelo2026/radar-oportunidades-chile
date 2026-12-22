@@ -510,6 +510,13 @@ def main():
         result = category_dry_run(args.url) if args.dry_run else run_category(args.url)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return
+    from listing_agent import listing_from_url
+    listing = listing_from_url(args.url)
+    if listing and args.dry_run:
+        print(json.dumps({"subject_type": "listing", "subject_id": listing, "network_extractions": False,
+                          "max_usd": 0, "source": "muestra de categoría almacenada",
+                          "requires_feature": "FEATURE_LISTING_ANALYSIS"}, ensure_ascii=False, indent=2))
+        return
     catalog = catalog_from_url(args.url)
     if args.dry_run:
         db = connect() if os.environ.get("DATABASE_URL") else None
@@ -540,6 +547,11 @@ def main():
 
 
 def run_research(url, deadline=None, resume_id=None):
+    from listing_agent import listing_from_url, run_listing
+    if listing_from_url(url):
+        if resume_id:
+            raise ValueError("Recuperar publicación mediante su ID de investigación")
+        return run_listing(url)
     catalog = catalog_from_url(url)
     for key in ("DATABASE_URL",):
         if not os.environ.get(key):
