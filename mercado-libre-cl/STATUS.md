@@ -197,6 +197,8 @@ Despliegue final Vercel dpl_273P7hihEWYVw36mbgXYApMnJMhD. Estado READY y endpoin
 
 # Pruebas del Bloque 1 en Neon aislado
 
+- Comprobación adicional con Google Sheets simulado mediante un servicio local de pruebas. Dos publicaciones con la misma clave conservaron una fila en RADAR y CONTROL, usando `RAW`. Batería actualizada a 78 pruebas aprobadas. La integración real de Google Sheets sigue pendiente.
+
 - Se creó `test-radar-pr12-20261222` desde `main` en el proyecto `mercado-libre-cl`. La migración se aplicó únicamente a esa rama de prueba.
 - Se verificaron inserciones de catálogo y publicación y el rechazo de identidad inválida mediante transacciones con reversión de fixtures. La rama conservó 44 investigaciones y cero filas de prueba persistidas.
 - Se ejecutó la consulta de proyección del portal sobre un fixture transitorio en Neon. Correcta. El fixture fue revertido.
