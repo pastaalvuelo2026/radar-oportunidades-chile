@@ -1,3 +1,11 @@
+# Validación adicional del Bloque 1
+
+- Se creó una hoja separada de prueba con RADAR y CONTROL. Se escribieron dos veces cuatro fichas generadas por Python desde la muestra real de Collares mediante el conector de Google. La lectura confirmó cuatro filas únicas y un registro de control. Esta prueba usa el conector de Google, no las credenciales Python del backend.
+- Python no pudo abrir una conexión directa a Neon desde el entorno local por permiso de red (OperationalError). La validación SQL aislada previa sigue vigente. No se completó la prueba integral Python-Neon-Sheets.
+- Vercel rechazó configurar variables de preview por rama porque el proyecto no tiene repositorio Git conectado según su API. No se cambiaron variables de producción ni se desplegó una vista previa.
+- Pendiente ejecutar el flujo integral en un entorno de prueba con acceso de red y credenciales autorizadas de Neon y Google Sheets. La rama Neon de prueba tiene expiración automática.
+- 78 pruebas locales aprobadas. Producción permanece en 4978f807f6a7999adefcabfc3cac67e184888af8. Sin llamadas pagadas a Apify o IA.
+
 ## Contexto temporal del asistente — 19 de diciembre de 2026
 
 - Los análisis nuevos guardan el instante exacto utilizado por `analyze` en `analysis_reference_at`. Las fórmulas y listas originales conservan su orden y significado.
