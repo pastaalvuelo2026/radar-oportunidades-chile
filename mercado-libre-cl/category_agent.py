@@ -1,5 +1,6 @@
 """Descubrimiento por categoría sobre el motor de productos existente."""
 import json
+import os
 import hashlib
 import re
 import time
@@ -215,7 +216,7 @@ def category_sample_summary(data, used, finalists, version=policy.CURRENT, selec
     ordered = sorted((x for x in rows.values() if quantity(x) is not None),
                      key=lambda x: (-quantity(x), str(x["id"])))
     chosen = {x["catalog"] for x in finalists}
-    return {"scope": "muestra de categoría, no ranking oficial ni ventas mensuales",
+    summary = {"scope": "muestra de categoría, no ranking oficial ni ventas mensuales",
             "publications_observed": len(rows),
             "with_visible_sales": sum(visible_sales(x) != UNKNOWN for x in rows.values()),
             "source": next((x for x in used if x["source"] == "category_sample"), {}),
@@ -228,6 +229,13 @@ def category_sample_summary(data, used, finalists, version=policy.CURRENT, selec
                 "listing": x["id"], "sold_text": visible_sales(x),
                 "listing_position": x.get("position"), "finalist": catalog_id(x) in chosen}
                 for x in ordered[:10]]}
+    if os.getenv("FEATURE_SELECTION_AUDIT", "false").lower() == "true":
+        from selection_audit import audit
+        try:
+            summary["selection_audit"] = audit(data.get("category_sample", []), finalists, version)
+        except (TypeError, ValueError, KeyError):
+            summary["selection_audit_limit"] = "Auditoría no disponible"
+    return summary
 
 
 def ranking_for(entry, category):
