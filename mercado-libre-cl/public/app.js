@@ -165,7 +165,18 @@ function categorySample(summary) {
     const row=el("li",fmt(x.title)+" · "+fmt(x.sold_text)+(x.finalist?" · finalista":" · fuera de los finalistas"));
     row.append(document.createTextNode(" · posición de listado: "+fmt(x.listing_position)));list.append(row);
   }
-  box.append(list);return box;
+    box.append(list);
+    if(summary.selection_audit && Array.isArray(summary.selection_audit.rows)) {
+      const details=el("details"), entries=el("ul");
+      details.append(el("summary","Detalle de selección"));
+      for(const row of summary.selection_audit.rows) {
+        const id=row.identity || {};
+        entries.append(el("li",fmt(row.title)+" · "+fmt(id.listing_id)+" · "+
+          (row.selected?"Catálogo seleccionado":"Fuera de selección")+" · "+fmt(row.reason)));
+      }
+      details.append(entries);box.append(details);
+    }
+    return box;
 }
 async function loadHistory() {
   const r=await api("history"), box=$("runs");box.replaceChildren();
