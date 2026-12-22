@@ -175,3 +175,13 @@ Despliegue final Vercel dpl_273P7hihEWYVw36mbgXYApMnJMhD. Estado READY y endpoin
 - Prueba de lectura del árbol oficial con MLC433036: la URL investigada resuelve a MLC12037, la categoría padre. El enlace no identifica exclusivamente la hoja Squishys. Las muestras pueden contener otras subcategorías.
 - 66 pruebas locales aprobadas, incluyendo dos casos nuevos con fixtures. Sin llamadas pagadas ni cambios en fórmulas, presupuestos o seguimiento del 26 de diciembre.
 - Pendiente recuperar la investigación real desde el portal después del despliegue y verificar selección y publicación en Sheets.
+# Evaluación local del Bloque 1 — ampliación de selección
+
+- Base verificada `4978f807f6a7999adefcabfc3cac67e184888af8`, rama `codex/radar-commercial-intelligence-extension`.
+- Auditoría opcional de selección integrada en el resumen y portal mediante `FEATURE_SELECTION_AUDIT=true`. Por defecto permanece desactivada. No cambia la selección V2.
+- `selection_audit.py` incorpora identidad tipada y una previsualización V3 en memoria. La previsualización no inicia investigaciones ni escribe en Neon.
+- Muestra real de Collares `128957dd-b27f-4a50-a3f3-7005f83bea54`, leída de Neon. Con las columnas de identidad y contador de la muestra y ranking bloqueado, V2 seleccionó dos catálogos y la previsualización V3 cinco identidades, cuatro publicaciones y un catálogo. No son resultados de investigaciones nuevas.
+- 72 pruebas locales aprobadas y sintaxis JavaScript verificada. En Windows fue necesario usar `tzdata`, ya disponible en las dependencias locales. Sin llamadas pagadas.
+- Pendiente del Bloque 1: conectar la identidad de publicación al motor de investigación, recuperación, caché, portal, Sheets y seguimiento. La previsualización aún no habilita análisis por publicación en producción. Los identificadores de catálogo obligatorios y las consultas actuales necesitan un diseño de persistencia compatible antes de activar V3.
+- Propuesta de persistencia: conservar las cuatro tablas y agregar campos tipados de identidad donde sea necesario. Evaluar nulabilidad de `catalog_id`, claves de reseñas por alcance e índices separados. Validar compatibilidad con el código anterior en una base aislada antes de cualquier migración autorizada. No reutilizar un ID de publicación como catálogo.
+- Reversión de la auditoría mediante la bandera o reversión del código. No se modificaron datos, configuración, despliegues ni el seguimiento programado.
