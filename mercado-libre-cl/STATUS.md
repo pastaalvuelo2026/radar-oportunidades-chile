@@ -185,3 +185,13 @@ Despliegue final Vercel dpl_273P7hihEWYVw36mbgXYApMnJMhD. Estado READY y endpoin
 - Pendiente del Bloque 1: conectar la identidad de publicación al motor de investigación, recuperación, caché, portal, Sheets y seguimiento. La previsualización aún no habilita análisis por publicación en producción. Los identificadores de catálogo obligatorios y las consultas actuales necesitan un diseño de persistencia compatible antes de activar V3.
 - Propuesta de persistencia: conservar las cuatro tablas y agregar campos tipados de identidad donde sea necesario. Evaluar nulabilidad de `catalog_id`, claves de reseñas por alcance e índices separados. Validar compatibilidad con el código anterior en una base aislada antes de cualquier migración autorizada. No reutilizar un ID de publicación como catálogo.
 - Reversión de la auditoría mediante la bandera o reversión del código. No se modificaron datos, configuración, despliegues ni el seguimiento programado.
+# Continuación del Bloque 1 — integración local
+
+- `FEATURE_LISTING_ANALYSIS=true` habilita V3 para investigaciones nuevas de categoría y fichas parciales de publicación basadas en la muestra. Desactivada por defecto. Los planes anteriores permanecen fijados.
+- Las fichas distinguen `listing:MLC...` de catálogos. El portal y Sheets usan esa clave para evitar colisiones. Las reseñas de publicación siguen sin verificar y su momentum queda no evaluable.
+- El enlace directo reutiliza exclusivamente una muestra de categoría vigente con ID exacto. Si falta, informa el bloqueo. No hay actor de reseñas por publicación validado.
+- Se agregó recuperación por ID y seguimiento parcial desde una muestra posterior comparable, cuando exista. Las comparaciones de publicaciones conservan alcance y no estiman ventas mensuales.
+- La migración propuesta `migrations/001_listing_subject.sql` permite investigaciones directas sin catálogo. No se ejecutó. Requiere validación en una rama Neon aislada y autorización antes de producción. El flujo de categoría guarda sus fichas en el JSON de la investigación existente.
+- Pendiente verificar la migración, integración real con Neon/Sheets y seguimiento con una captura posterior. No se realizaron llamadas pagadas. Mantener ambas banderas desactivadas hasta completar esas verificaciones.
+- Reversión mediante desactivación de `FEATURE_LISTING_ANALYSIS` y `FEATURE_SELECTION_AUDIT`. Si se aplica la migración posteriormente, conservar las columnas y datos para mantener trazabilidad.
+
