@@ -195,3 +195,14 @@ Despliegue final Vercel dpl_273P7hihEWYVw36mbgXYApMnJMhD. Estado READY y endpoin
 - Pendiente verificar la migración, integración real con Neon/Sheets y seguimiento con una captura posterior. No se realizaron llamadas pagadas. Mantener ambas banderas desactivadas hasta completar esas verificaciones.
 - Reversión mediante desactivación de `FEATURE_LISTING_ANALYSIS` y `FEATURE_SELECTION_AUDIT`. Si se aplica la migración posteriormente, conservar las columnas y datos para mantener trazabilidad.
 
+# Pruebas del Bloque 1 en Neon aislado
+
+- Se creó `test-radar-pr12-20261222` desde `main` en el proyecto `mercado-libre-cl`. La migración se aplicó únicamente a esa rama de prueba.
+- Se verificaron inserciones de catálogo y publicación y el rechazo de identidad inválida mediante transacciones con reversión de fixtures. La rama conservó 44 investigaciones y cero filas de prueba persistidas.
+- Se ejecutó la consulta de proyección del portal sobre un fixture transitorio en Neon. Correcta. El fixture fue revertido.
+- Con las columnas de la muestra real de Collares, V2 seleccionó 2 catálogos y V3 4 publicaciones y 1 catálogo. Las fichas de publicación mantuvieron momentum no evaluable.
+- 77 pruebas locales aprobadas, compilación Python y sintaxis JavaScript correctas. No se ejecutaron actores ni llamadas pagadas de IA.
+- La rama Neon de prueba tiene expiración automática. Se intentó configurar suspensión a 60 segundos y el plan rechazó ese ajuste; se creó con la configuración permitida.
+- Pendientes: prueba del flujo Python completo contra Neon aislado y Google Sheets de prueba, recuperación y seguimiento con una captura posterior real. No se escribió en Sheets de producción.
+- Vercel producción seguía en `4978f807f6a7999adefcabfc3cac67e184888af8` en el momento de la verificación. No se fusionó ni desplegó el PR.
+
