@@ -44,6 +44,8 @@ def audit(sample, selected, version):
             reason, selected_now = "publicación duplicada en la muestra", False
         elif not ident:
             reason, selected_now = "identidad insuficiente", False
+        elif not catalog and listing and listing_key(listing) in chosen:
+            reason, selected_now = chosen[listing_key(listing)].get("selection_reason", "selección conservada"), True
         elif not catalog:
             reason, selected_now = "catálogo no identificado", False
         elif catalog in chosen:
@@ -91,3 +93,76 @@ def preview_selection(ranking, sample, limit=5):
         return (e["ranking_position"] or float("inf"), -(e["reviews_count"] if e["reviews_count"] is not None else -1),
                 -(e["rating"] if e["rating"] is not None else -1), e["listing_position"] or float("inf"), e["catalog"])
     return policy.select(entries.values(), priority, limit)
+
+
+def listing_key(listing_id):
+    listing = mlc(listing_id)
+    if not listing:
+        raise ValueError("publicación inválida")
+    return "listing:" + listing
+
+
+def category_entries(ranking, sample, pinned=None):
+    """Adaptador V3 para el flujo de categoría. Las claves listing: son internas."""
+    selected = preview_selection(ranking, sample, limit=100 if pinned else 5)
+    entries = {}
+    for e in selected:
+        key = e["catalog_id"] or listing_key(e["listing_id"])
+        rows = [r for r in ranking + sample if isinstance(r, dict) and identity(r)
+                and identity(r)["subject_type"] == e["subject_type"]
+                and identity(r)["subject_id"] == e["subject_id"] and not sponsored(r)]
+        entries[key] = dict(e, catalog=key, rows=rows, search_position=None)
+    if pinned is None:
+        return list(entries.values())
+    # Recuperar exactamente el plan guardado, incluso si cambió la muestra.
+    out = []
+    for note in pinned[:5]:
+        key = note["catalog"]
+        e = entries.get(key)
+        if not e:
+            listing = key.startswith("listing:")
+            ident = key.removeprefix("listing:")
+            if not mlc(ident):
+                raise ValueError("identidad guardada inválida")
+            e = {"catalog": key, "subject_type": "listing" if listing else "catalog",
+                 "subject_id": ident, "catalog_id": None if listing else ident,
+                 "listing_id": ident if listing else None, "rows": [], "ranking_position": None,
+                 "listing_position": None, "search_position": None, "rating": None, "reviews_count": None}
+        e["selection_reason"] = note.get("reason", "selección conservada")
+        e["sales_evidence"] = note.get("sales_evidence")
+        out.append(e)
+    return out
+
+
+def selection_note(entry):
+    return dict(policy.selection_note(entry), subject_type=entry["subject_type"],
+                subject_id=entry["subject_id"], catalog_id=entry["catalog_id"], listing_id=entry["listing_id"])
+
+
+def listing_analysis(entry, source):
+    """Ficha parcial de una publicación observada. No hereda reseñas del catálogo."""
+    from datetime import datetime, timezone
+    from analysis_product import UNKNOWN, analyze
+    listing = entry["listing_id"]
+    if not listing or entry.get("catalog_id"):
+        raise ValueError("se requiere publicación sin catálogo identificado")
+    row = next((r for r in entry.get("rows", []) if mlc(r.get("id")) == listing), None)
+    if not row:
+        raise ValueError("publicación sin evidencia original")
+    # El motor existente calcula los indicadores desconocidos sin introducir reseñas.
+    result = analyze(None, [], [], [], [], now=datetime.now(timezone.utc))
+    price = row.get("price")
+    if isinstance(price, (int, float)) and not isinstance(price, bool) and price > 0 and row.get("currency") == "CLP":
+        result["price_median_clp"] = price
+    counter = policy.sample_counter(row)
+    result.update(subject_type="listing", subject_id=listing, catalog=None, listing=listing,
+                  title=row.get("title") or UNKNOWN, listing_url=row.get("link"),
+                  sold_text=counter["text"] if counter else UNKNOWN,
+                  sold_scope=counter["scope"] if counter else UNKNOWN,
+                  sold_source=counter["field"] if counter else UNKNOWN,
+                  seller_id=row.get("seller_id") or UNKNOWN,
+                  listing_position=row.get("position") or UNKNOWN,
+                  selection_evidence={"selector_version": VERSION, "reason": entry.get("selection_reason"),
+                                      "sales_evidence": counter, "source": source},
+                  reason="Ficha parcial de publicación. Reseñas de publicación no verificadas.")
+    return result
