@@ -130,7 +130,7 @@ class handler(BaseHTTPRequestHandler):
                 if not isinstance(question, str) or not 1 <= len(question.strip()) <= 2000:
                     raise ValueError("Pregunta inválida")
                 if not isinstance(catalogs, list) or len(catalogs) > 5 or any(
-                    not isinstance(c, str) or not re.fullmatch(r"MLC[0-9]{1,15}", c) for c in catalogs):
+                    not isinstance(c, str) or not re.fullmatch(r"(listing:)?MLC[0-9]{1,15}", c) for c in catalogs):
                     raise ValueError("Selección inválida")
                 if not isinstance(history, list) or len(history) > 8 or any(
                     not isinstance(h, dict) or h.get("role") not in ("user", "assistant")
