@@ -53,6 +53,43 @@ class ListingExtensionTests(unittest.TestCase):
         self.assertEqual(result["subject_id"], "MLC101")
         self.assertIn("NULL,'listing'", db.execute.call_args.args[0])
 
+    def test_sheets_publish_is_idempotent_with_mock_service(self):
+        import agent
+        import re
+        cells = {"RADAR": {}, "CONTROL": {}}
+        modes = []
+
+        class Call:
+            def __init__(self, value):
+                self.value = value
+            def execute(self):
+                return self.value
+
+        class Sheets:
+            def spreadsheets(self): return self
+            def values(self): return self
+            def get(self, **kw):
+                if "range" not in kw:
+                    return Call({"sheets": [{"properties": {"title": n, "sheetId": i,
+                        "gridProperties": {"columnCount": 60}}} for i, n in enumerate(cells)]})
+                name = kw["range"].split("!")[0]
+                return Call({"values": [[v] for _, v in sorted(cells[name].items())]})
+            def update(self, **kw):
+                modes.append(kw["valueInputOption"])
+                name, addr = kw["range"].split("!")
+                idx = int(re.search(r"\d+", addr).group())
+                cells[name][idx] = kw["body"]["values"][0][0]
+                return Call({})
+
+        with patch.dict("os.environ", {"GOOGLE_CREDENTIALS_JSON": "{}", "SPREADSHEET_ID": "fixture"}), \
+             patch("google.auth.load_credentials_from_dict", return_value=(object(), None)), \
+             patch("googleapiclient.discovery.build", return_value=Sheets()):
+            agent.publish(["listing:MLC101", "producto"], ["run-fixture", "fecha"])
+            agent.publish(["listing:MLC101", "producto"], ["run-fixture", "fecha"])
+        self.assertEqual(list(cells["RADAR"].values()).count("listing:MLC101"), 1)
+        self.assertEqual(list(cells["CONTROL"].values()).count("run-fixture"), 1)
+        self.assertTrue(all(mode == "RAW" for mode in modes))
+
 
 if __name__ == "__main__":
     unittest.main()
