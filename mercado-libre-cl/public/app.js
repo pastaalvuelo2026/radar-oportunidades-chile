@@ -109,6 +109,13 @@ async function showDetail(catalog) {
     const head=el("div");head.append(el("h2",fmt(p.title)),el("p",p.subject_key || p.catalog),safeLink("Ver producto",p.url));hero.append(head);box.append(hero,lights(p.signals));
     const grid=el("div",null,"grid");
     grid.append(panel("Demanda",[["Momentum observado",p.momentum_observed],["Momentum validado",p.momentum_validated],["Vendidos visibles (no mensuales)",p.sold_text],["Alcance",p.sold_scope],["Fuente vendidos",p.sold_source],["Cobertura",p.coverage]]));
+    if(p.listing_review_evidence && typeof p.listing_review_evidence==="object"){
+      const e=p.listing_review_evidence;
+      grid.append(panel("Evidencia de reseñas de publicación",[
+        ["Publicación",e.subject_id],["Reseñas únicas en captura",e.accepted_unique],
+        ["Reseñas con país Chile en captura",e.chile_in_capture],["Cobertura",e.coverage],
+        ["Ejecución del actor",e.actor_run_id],["Capturada",date(e.captured_at)],["Adquisición",e.acquisition]]));
+    }
     const m=typeof p.market_context==="object"?p.market_context:{};
     if(p.catalog_activity_evidence && typeof p.catalog_activity_evidence==="object"){
       const a=p.catalog_activity_evidence;

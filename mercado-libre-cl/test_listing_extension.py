@@ -47,10 +47,12 @@ class ListingExtensionTests(unittest.TestCase):
         db.__enter__.return_value = db
         db.execute.return_value.fetchone.side_effect = [
             {"payload": self.rows, "actor_run_id": "fixture", "captured_at": "2026-12-22"}, {"id": "fixture"}]
-        with patch.dict("os.environ", {"FEATURE_LISTING_ANALYSIS": "true"}), patch("agent.connect", return_value=db), patch("agent.publish"):
+        with patch.dict("os.environ", {"FEATURE_LISTING_ANALYSIS": "true"}), patch("agent.connect", return_value=db), \
+             patch("listing_agent.finish_listing", return_value={"subject_id": "MLC101", "cost_usd": 0}) as finish:
             result = run_listing("https://articulo.mercadolibre.cl/MLC-101")
         self.assertEqual(result["cost_usd"], 0)
         self.assertEqual(result["subject_id"], "MLC101")
+        self.assertEqual(finish.call_args.args[3], "MLC101")
         self.assertIn("NULL,'listing'", db.execute.call_args.args[0])
 
     def test_sheets_publish_is_idempotent_with_mock_service(self):

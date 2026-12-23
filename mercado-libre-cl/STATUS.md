@@ -231,3 +231,11 @@ Despliegue final Vercel dpl_273P7hihEWYVw36mbgXYApMnJMhD. Estado READY y endpoin
 - Se incluye la identidad de publicación en Historial y en el detalle de selección. La consulta de Historial se verificó en Neon con 26 registros visibles. Sintaxis de app.js verificada.
 - La selección V3 se controla mediante FEATURE_LISTING_ANALYSIS. Desactivar esa variable y redesplegar detiene la selección nueva, manteniendo el esquema y los planes guardados. FEATURE_SELECTION_AUDIT controla el detalle.
 - La publicación MLC2843366478 no aparecía en las muestras de categoría guardadas al comprobarla. El flujo directo requiere una muestra vigente sin catálogo. Prueba integral de una nueva categoría en producción, escritura de las nuevas fichas en Sheets y seguimiento posterior pendientes. No se alteró el calendario del 26 de diciembre.
+
+## Ampliación de reseñas por publicación — 22-12-2026
+
+- Se reutiliza Juanoox por ID exacto de publicación. Las claves internas `listing:MLC...` separan las reseñas de los catálogos en las cuatro tablas existentes. No se modifican capturas históricas.
+- La muestra de Apify VXyVtU6vvl2aXY8ne contenía 10 reseñas con productId MLC1483561375, fecha e identificador. El límite de la prueba no demuestra cobertura. La prueba 1XnW0HfdoZvOKCURZ de MLCU5169663077 no autoriza mezclar sus reseñas con las de una publicación.
+- El enriquecimiento opcional usa FEATURE_LISTING_REVIEWS, caché de 6 horas, reserva del presupuesto compartido y límite de cobro del actor. Las fichas y el portal distinguen fuente, captura y alcance. No se valida momentum sin prueba de cobertura.
+- Pruebas locales con fixtures y dobles de servicios, sin llamadas pagadas durante esta implementación. La verificación integral en producción queda pendiente de una investigación explícita.
+- La selección, fórmulas de catálogo, esquema, Google Sheets y seguimiento del 26 de diciembre se conservan.

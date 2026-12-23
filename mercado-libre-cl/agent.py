@@ -172,14 +172,14 @@ def reserve(db, run_id, cap):
         db.execute("UPDATE research_runs SET reserved_usd=reserved_usd+%s WHERE id=%s", (cap, run_id))
 
 
-def save_raw(db, run_id, catalog, kind, actor_run, payload, captured, cost):
+def save_raw(db, run_id, catalog, kind, actor_run, payload, captured, cost, scope="catálogo Chile solicitado"):
     raw_id = uuid.uuid4()
     with db.transaction():
         db.execute("""INSERT INTO raw_results
             (id,research_id,catalog_id,source,actor_run_id,captured_at,scope,certainty,cost_usd,payload)
             VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb)
             ON CONFLICT (source,actor_run_id) DO NOTHING""",
-            (raw_id, run_id, catalog, kind, actor_run, captured, "catálogo Chile solicitado",
+            (raw_id, run_id, catalog, kind, actor_run, captured, scope,
              "observado", cost, json.dumps(payload, ensure_ascii=False)))
         row = db.execute("SELECT * FROM raw_results WHERE source=%s AND actor_run_id=%s",
                          (kind, actor_run)).fetchone()

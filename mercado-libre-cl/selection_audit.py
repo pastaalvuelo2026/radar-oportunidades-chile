@@ -146,7 +146,7 @@ def listing_analysis(entry, source):
     listing = entry["listing_id"]
     if not listing or entry.get("catalog_id"):
         raise ValueError("se requiere publicación sin catálogo identificado")
-    row = next((r for r in entry.get("rows", []) if mlc(r.get("id")) == listing), None)
+    row = next((r for r in entry.get("rows", []) if listing in (mlc(r.get("itemId")), mlc(r.get("id")))), None)
     if not row:
         raise ValueError("publicación sin evidencia original")
     # El motor existente calcula los indicadores desconocidos sin introducir reseñas.

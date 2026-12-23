@@ -1,11 +1,13 @@
-"""Investigación parcial de publicación usando una captura de categoría ya almacenada."""
+"""Investigación de publicación con identidad y evidencia independientes."""
 import json
 import os
 import re
+import time
 import uuid
+from datetime import datetime, timezone
 from urllib.parse import urlparse
 
-from selection_audit import identity, listing_analysis, listing_key
+from selection_audit import identity, listing_analysis, listing_key, mlc, sponsored
 
 
 def listing_from_url(url):
@@ -25,55 +27,136 @@ def find_capture(db, listing, cutoff=None):
         ORDER BY captured_at DESC LIMIT 1""", (cutoff, listing)).fetchone()
 
 
-def run_listing(url):
+def product_capture(db, run_id, listing, url, deadline):
+    import agent
+    key = listing_key(listing)
+    raw = db.execute("""SELECT * FROM raw_results WHERE catalog_id=%s AND source='listing_product'
+        AND captured_at > now()-interval '24 hours' ORDER BY captured_at DESC LIMIT 1""", (key,)).fetchone()
+    if raw:
+        return raw, "reutilizada"
+    if os.getenv("FEATURE_LISTING_REVIEWS", "false").lower() != "true":
+        return None, "Extracción de publicación deshabilitada"
+    if not os.environ.get("APIFY_TOKEN") or (deadline and time.monotonic() > deadline - 35):
+        return None, "Sin credencial o tiempo para consultar la publicación"
+    actor, cap, _ = agent.ACTORS["products"]
+    try:
+        agent.verify_pricing(actor)
+        agent.reserve(db, run_id, cap)
+        params = {"productUrls": ["https://articulo.mercadolibre.cl/MLC-" + listing[3:]],
+                  "site": "MLC", "maxResults": 1, "includeDetails": True}
+        run, payload = agent.extract(actor, params, cap, deadline)
+        cost = run.get("usageTotalUsd")
+        raw = agent.save_raw(db, run_id, key, "listing_product", run["id"], payload,
+                             agent.parse_date(run.get("finishedAt")) or datetime.now(timezone.utc),
+                             cost, scope="publicación solicitada")
+        if cost is not None:
+            db.execute("""UPDATE research_runs SET reserved_usd=reserved_usd-%s,
+                cost_usd=cost_usd+%s WHERE id=%s""", (cap, cost, run_id))
+        return raw, "nueva extracción"
+    except Exception as exc:
+        return None, "Publicación: " + type(exc).__name__
+
+
+def run_listing(url, deadline=None):
     from agent import connect, sheet_rows, publish
+    from listing_reviews import enrich
     listing = listing_from_url(url)
     if not listing or os.getenv("FEATURE_LISTING_ANALYSIS", "false").lower() != "true":
         raise ValueError("análisis de publicación deshabilitado o URL inválida")
     with connect() as db:
-        # Solo capturas existentes. Nunca ejecutar actores por una lectura de evidencia.
         capture = find_capture(db, listing)
-        if not capture:
-            raise ValueError("No hay captura vigente de esta publicación; requiere extracción verificable")
-        row = next((r for r in capture["payload"] if isinstance(r, dict) and r.get("id") == listing), None)
-        ident = identity(row) if row else None
-        if not ident or ident["catalog_id"] or row.get("is_ad") is True:
-            raise ValueError("La captura requiere identidad de publicación sin catálogo y sin publicidad")
         key = listing_key(listing)
-        run_id = uuid.uuid5(uuid.NAMESPACE_URL, "mercado-libre-cl:listing:" + listing + ":" + capture["actor_run_id"])
-        source = {"source": "category_sample", "run_id": capture["actor_run_id"],
-                  "captured_at": str(capture["captured_at"]), "acquisition": "reutilizada"}
-        result = listing_analysis({**ident, "rows": [row]}, source)
-        issues = ["Ficha parcial basada en muestra; reseñas de publicación no verificadas"]
-        details = {"kind": "listing", "subject_type": "listing", "subject_id": listing,
-                   "results": {key: {"analysis": result, "sources": [source], "limitations": issues}},
-                   "sources": [source], "limitations": issues}
-        # Requiere la migración explícita. No inicializa ni altera el esquema automáticamente.
-        inserted = db.execute("""INSERT INTO research_runs(id,catalog_id,subject_type,subject_id,url,status,finished_at,details)
-            VALUES (%s,NULL,'listing',%s,%s,'partial',now(),%s::jsonb) ON CONFLICT (id) DO NOTHING RETURNING id""",
-                   (run_id, listing, url, json.dumps(details, ensure_ascii=False))).fetchone()
+        if capture:
+            run_id = uuid.uuid5(uuid.NAMESPACE_URL, "mercado-libre-cl:listing-reviews-v1:" + listing + ":" + capture["actor_run_id"])
+        else:
+            run_id = uuid.uuid4()
+        inserted = db.execute("""INSERT INTO research_runs(id,catalog_id,subject_type,subject_id,url,status,details)
+            VALUES (%s,NULL,'listing',%s,%s,'running',%s::jsonb)
+            ON CONFLICT (id) DO NOTHING RETURNING id""",
+            (run_id, listing, url, json.dumps({"kind": "listing", "subject_id": listing}))).fetchone()
         if not inserted:
             return resume_listing(db, db.execute("SELECT * FROM research_runs WHERE id=%s", (run_id,)).fetchone())
-        radar, control = sheet_rows(key, url, {}, result, run_id, [source], issues, 0)
-        try:
-            publish(radar, control)
-        except Exception as exc:
-            issues.append("Google Sheets: " + type(exc).__name__)
-            db.execute("UPDATE research_runs SET details=%s::jsonb WHERE id=%s", (json.dumps(details, ensure_ascii=False), run_id))
-        return {"run_id": str(run_id), "technical_status": "partial", "cost_usd": 0,
-                "subject_type": "listing", "subject_id": listing, "limitations": issues}
+        return finish_listing(db, run_id, url, listing, capture, deadline)
 
 
-def resume_listing(db, row):
+def finish_listing(db, run_id, url, listing, capture, deadline):
+    from listing_reviews import enrich
+    key = listing_key(listing)
+    sources, issues = [], []
+    if capture:
+        payload = capture["payload"]
+        source = {"source": "category_sample", "run_id": capture["actor_run_id"],
+                  "captured_at": str(capture["captured_at"]), "acquisition": "reutilizada"}
+    else:
+        raw, acquisition = product_capture(db, run_id, listing, url, deadline)
+        payload = raw["payload"] if raw else []
+        source = ({"source": "listing_product", "run_id": raw["actor_run_id"],
+                   "captured_at": str(raw["captured_at"]), "acquisition": acquisition} if raw else {})
+        if not raw:
+            issues.append(acquisition)
+    if source:
+        sources.append(source)
+    row = next((r for r in payload if isinstance(r, dict) and
+                (r.get("itemId") or r.get("id")) == listing), None)
+    ident = identity(row) if row else None
+    if not ident or sponsored(row):
+        issues.append("No se encontró la publicación exacta en la fuente")
+        details = {"kind": "listing", "subject_id": listing, "sources": sources,
+                   "limitations": issues, "results": {}}
+        db.execute("UPDATE research_runs SET status='partial',finished_at=now(),details=%s::jsonb WHERE id=%s",
+                   (json.dumps(details, ensure_ascii=False), run_id))
+        return {"run_id": str(run_id), "technical_status": "partial", "limitations": issues}
+    # La ficha sigue siendo de la publicación aunque exista un catálogo vinculado.
+    linked_catalog = ident["catalog_id"]
+    entry = dict(ident, catalog_id=None, subject_type="listing", subject_id=listing,
+                 listing_id=listing, rows=[row])
+    result = listing_analysis(entry, source)
+    result["linked_catalog_id"] = linked_catalog or "no sé"
+    if os.getenv("FEATURE_LISTING_REVIEWS", "false").lower() == "true":
+        result, refs, issues = enrich(db, run_id, listing, result, deadline)
+        sources += refs
+    else:
+        issues.append("Reseñas de publicación deshabilitadas")
+    details = {"kind": "listing", "subject_type": "listing", "subject_id": listing,
+               "results": {key: {"analysis": result, "sources": sources, "limitations": issues}},
+               "sources": sources, "limitations": issues}
+    db.execute("UPDATE research_runs SET status='partial',finished_at=now(),details=%s::jsonb WHERE id=%s",
+               (json.dumps(details, ensure_ascii=False), run_id))
+    return resume_listing(db, db.execute("SELECT * FROM research_runs WHERE id=%s", (run_id,)).fetchone())
+
+def resume_listing(db, row, deadline=None, retry_enrichment=False):
     from agent import sheet_rows, publish
     details = row["details"]
     key = listing_key(details["subject_id"])
-    item = details["results"][key]
+    item = details.get("results", {}).get(key)
+    if not item:
+        claimed = db.execute("""UPDATE research_runs SET status='running',finished_at=NULL,
+            details=jsonb_set(details,'{lease_until}',to_jsonb((now()+interval '300 seconds')::text))
+            WHERE id=%s AND (status IN ('partial','failed') OR
+              (status='running' AND started_at < now()-interval '300 seconds'))
+            RETURNING id""", (row["id"],)).fetchone()
+        if not claimed:
+            return {"run_id": str(row["id"]), "technical_status": "running"}
+        listing = details["subject_id"]
+        return finish_listing(db, row["id"], row["url"], listing, find_capture(db, listing), deadline)
     issues = list(item["limitations"])
-    radar, control = sheet_rows(key, row["url"], {}, item["analysis"], row["id"], item["sources"], issues, 0)
+    if (retry_enrichment and not item["analysis"].get("listing_review_evidence")
+            and os.getenv("FEATURE_LISTING_REVIEWS", "false").lower() == "true"):
+        from listing_reviews import enrich
+        result, refs, issues = enrich(db, row["id"], details["subject_id"], item["analysis"], deadline)
+        item.update(analysis=result, sources=item["sources"] + refs, limitations=issues)
+        details["sources"] = item["sources"]
+        details["limitations"] = issues
+        db.execute("UPDATE research_runs SET details=%s::jsonb WHERE id=%s",
+                   (json.dumps(details, ensure_ascii=False), row["id"]))
+    radar, control = sheet_rows(key, row["url"], {}, item["analysis"], row["id"], item["sources"], issues,
+                               float(row["cost_usd"]))
     try:
         publish(radar, control)
     except Exception as exc:
         issues.append("Google Sheets: " + type(exc).__name__)
-    return {"run_id": str(row["id"]), "technical_status": "partial", "cost_usd": str(row["cost_usd"]),
-            "subject_type": "listing", "subject_id": details["subject_id"], "limitations": issues}
+    status = "partial" if issues else "complete"
+    db.execute("UPDATE research_runs SET status=%s,finished_at=now() WHERE id=%s", (status, row["id"]))
+    return {"run_id": str(row["id"]), "technical_status": status,
+            "cost_usd": str(row["cost_usd"]), "subject_type": "listing",
+            "subject_id": details["subject_id"], "limitations": issues}

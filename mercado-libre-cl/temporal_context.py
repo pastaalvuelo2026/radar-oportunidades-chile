@@ -55,7 +55,8 @@ def temporal_context(analysis, sources=()):
         "analysis_reference_chile": ref.astimezone(chile).isoformat() if ref else UNKNOWN,
         "reference_note": "instante de cálculo" if ref else "fecha de referencia histórica desconocida",
         "order": "del período más antiguo al más reciente",
-        "scope": "reseñas de catálogo con país Chile informado",
+        "scope": ("reseñas de publicación con país Chile informado" if analysis.get("subject_type") == "listing"
+                  else "reseñas de catálogo con país Chile informado"),
         "periods": periods,
         "review_sources": review_sources or UNKNOWN,
         "coverage": analysis.get("coverage", UNKNOWN),
