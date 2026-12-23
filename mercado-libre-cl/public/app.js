@@ -129,6 +129,14 @@ async function showDetail(catalog) {
     const head=el("div");head.append(el("h2",fmt(p.title)),el("p",p.subject_key || p.catalog),safeLink("Ver producto",p.url));hero.append(head);box.append(hero,lights(p.signals));
     const grid=el("div",null,"grid");
     grid.append(panel("Demanda",[["Momentum observado",p.momentum_observed],["Momentum validado",p.momentum_validated],["Vendidos visibles (no mensuales)",p.sold_text],["Alcance",p.sold_scope],["Fuente vendidos",p.sold_source],["Cobertura",p.coverage]]));
+    if(p.review_scope_comparison && typeof p.review_scope_comparison==="object"){
+      const c=p.review_scope_comparison;
+      grid.append(panel("Comparación catálogo y publicación",[
+        ["Catálogo",c.catalog],["Chile 30d catálogo",c.catalog_summary?.windows?.["30"]],
+        ["Chile 30d publicación",c.listing_summary?.windows?.["30"]],["IDs compartidos",c.shared_ids],
+        ["Captura catálogo",date(c.catalog_captured_at)],["Captura publicación",date(c.listing_captured_at)],
+        ["Cobertura",c.coverage],["Alcance",c.aggregation]]));
+    }
     if(p.review_quality && typeof p.review_quality==="object"){
       const q=p.review_quality,w=q.windows_cl_observed||{};
       grid.append(panel("Calidad de las valoraciones",[
@@ -162,7 +170,7 @@ async function showDetail(catalog) {
     }
     grid.append(panel("Competencia",[["Precio mediano CLP",money(p.price_median_clp)],["Catálogo",m.catalog_competition],["Concepto",m.direct_competition],["Metodología",m.methodology],["Limitaciones",m.limitations]]));
     grid.append(panel("Tendencia",[["Concepto",m.concept],["Trends Chile",m.trends],["Timing del producto",p.timing],["Alcance",m.comparison_policy]]));
-    grid.append(panel("Decisión",[["Recomendación",p.decision],["Justificación",p.reason],["Confianza",p.confidence],["Quejas",p.complaints],["Diferenciación",p.differentiation],["Próximo seguimiento",p.next_followup]]));
+    grid.append(panel("Decisión",[["Evidencia comercial",p.opportunity_evidence_status],["Recomendación",p.decision],["Justificación",p.reason],["Confianza",p.confidence],["Quejas",p.complaints],["Diferenciación",p.differentiation],["Próximo seguimiento",p.next_followup]]));
     box.append(grid);
     if(p.temporal && Array.isArray(p.temporal.periods)) {
       const chart=el("div",null,"panel");chart.append(el("h3","Reseñas chilenas observadas"));
