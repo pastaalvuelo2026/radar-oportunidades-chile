@@ -61,3 +61,12 @@ class Repairs(unittest.TestCase):
         self.assertIsNone(listing_agent.exact_listing([dict(row,itemId="MLC1"),dict(row,is_ad=True)], listing))
         with patch("market_context.get_capture", return_value=({"payload": [dict(row,id="MLC1")]}, True)):
             self.assertIsNone(listing_agent.search_listing_capture(MagicMock(), "fixture", listing, url, None))
+
+    def test_listing_rank_scope(self):
+        from category_agent import listing_rank_evidence
+        row = dict(source="best_sellers", site="MLC", input="MLC457383",
+                   id="MLC4480640948", position=6)
+        self.assertEqual(listing_rank_evidence([row], "MLC457383", "MLC4480640948"), 6)
+        self.assertIsNone(listing_rank_evidence([row], "MLC455695", "MLC4480640948"))
+        self.assertIsNone(listing_rank_evidence([dict(row,source="search")], "MLC457383", "MLC4480640948"))
+        self.assertIsNone(listing_rank_evidence([row,dict(row,position=7)], "MLC457383", "MLC4480640948"))
