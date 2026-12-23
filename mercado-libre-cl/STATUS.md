@@ -239,3 +239,9 @@ Despliegue final Vercel dpl_273P7hihEWYVw36mbgXYApMnJMhD. Estado READY y endpoin
 - El enriquecimiento opcional usa FEATURE_LISTING_REVIEWS, caché de 6 horas, reserva del presupuesto compartido y límite de cobro del actor. Las fichas y el portal distinguen fuente, captura y alcance. No se valida momentum sin prueba de cobertura.
 - Pruebas locales con fixtures y dobles de servicios, sin llamadas pagadas durante esta implementación. La verificación integral en producción queda pendiente de una investigación explícita.
 - La selección, fórmulas de catálogo, esquema, Google Sheets y seguimiento del 26 de diciembre se conservan.
+
+### Publicación de la ampliación de reseñas
+
+- PR 15 integrado en main mediante 6231d349b8791b35d3f885b8fd0c369e53d41c20. Preview dpl_F7PkZtoVLPsUZH91bkitGoYQFk3W: 90 pruebas aprobadas. Se corrigió una regresión de la prueba de identidad antes de integrar.
+- Vercel producción dpl_33sQNjH3cZ7UAUzrnatMKVWaU4Mm en estado READY, dominio mercado-libre-cl.vercel.app. FEATURE_LISTING_REVIEWS activada en producción.
+- No se ejecutó una investigación pagada adicional en producción durante el despliegue. Queda pendiente comprobar una investigación iniciada por el usuario, publicación en Sheets y reutilización de caché. El ranking depende de la respuesta del actor y permanece desconocido si no identifica la publicación.
