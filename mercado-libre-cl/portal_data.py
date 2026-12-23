@@ -180,8 +180,8 @@ def run_info(db, ident):
          coalesce((details->>'lease_until')::timestamptz,started_at+interval '300 seconds') < now())) AS recoverable
         FROM research_runs
         WHERE id=%s AND url ~ '^https://(www[.]|listado[.]|articulo[.])?mercadolibre[.]cl/'""", (ident,)).fetchone()
-    if not row or row["kind"] not in (None, "category") or not row["recoverable"]:
-        raise ValueError("Solo se recuperan investigaciones parciales de producto o categoría")
+    if not row or row["kind"] not in (None, "category", "listing") or not row["recoverable"]:
+        raise ValueError("Solo se recuperan investigaciones parciales de producto, publicación o categoría")
     return row
 
 
