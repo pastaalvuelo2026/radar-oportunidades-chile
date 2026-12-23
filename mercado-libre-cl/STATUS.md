@@ -251,3 +251,11 @@ Despliegue final Vercel dpl_273P7hihEWYVw36mbgXYApMnJMhD. Estado READY y endpoin
 - El portal vuelve a consultar las fichas al abrir Radar o regresar a esa pestaña. Ante pérdida de respuesta consulta el estado existente por GET y actualiza la vista al finalizar, sin repetir extracciones.
 - Caso Collares be44e538-e64a-4718-a40a-fa217cc74350: Neon contiene cinco fichas con reseñas por publicación, con cobertura no demostrada. El ranking sigue sin evidencia verificable.
 - Prueba local de interfaz con respuestas simuladas y comprobación de sintaxis JavaScript. Sin llamadas pagadas ni cambios de esquema.
+
+### 23 de diciembre de 2026 · Recuperación y título de publicación
+
+- Modo explícito por título con Omkar Chile, hasta 20 resultados, confirmación por ID, caché 24 h y tope USD 0,25 para buscar. Las opciones no inician análisis por sí solas. Los enlaces y el predictor de categoría conservan el flujo anterior. Los intentos idénticos sin captura se bloquean el resto del día UTC para evitar cobros repetidos.
+- Consultas GET de recuperación tras pérdida de respuesta. Se bloquea el envío mientras se verifica, se conserva el ID observado en la pestaña y se guardan resultados por publicación finalista. La recuperación automática solo consulta el estado. Una ejecución parcial puede necesitar recuperación manual en Historial.
+- Lectura real de Neon, investigación 083d1714-2122-4821-a130-8d7097284c05. El catálogo MLC2120936103 recupera de la muestra cBOLkOU7FdxPLAa2t la publicación MLC3309033274, Pack 10 Cadenas De 2mm Acero Plateado, CLP 5480. Precio puntual separado de mediana. Collar Luna y Sol MLC4480640948 conserva [2,6,1]. Sin escrituras sobre esas investigaciones.
+- Pruebas en Vercel de la rama bcb9391, 95 Python aprobadas, sintaxis JS y recuperación simulada aprobadas. Localmente falta la dependencia Google para una prueba y no está disponible el binario de Chromium. Se añadió otra prueba con DOM simulado para el flujo título / elección / corte de red, y un control adicional de sitio MLC.
+- Pendientes prueba real del nuevo modo con Apify y validación en Safari móvil. Sin llamadas pagadas a Apify o IA. Sin migraciones ni cambios de Sheets, fórmulas o seguimiento del 26.

@@ -114,6 +114,13 @@ class handler(BaseHTTPRequestHandler):
         if action == "logout":
             return self.reply(200, {"ok": True}, security.cookie_value(clear=True))
         try:
+            if action == "resolve_title":
+                if os.getenv("FEATURE_LISTING_ANALYSIS", "false").lower() != "true":
+                    return self.reply(400, {"error": "El análisis de publicaciones está deshabilitado"})
+                from title_search import search
+                with agent.connect() as db:
+                    response = search(db, p.get("name"))
+                    return self.reply(409 if "error" in response else 200, response)
             if action == "resolve_category":
                 try:
                     options = category_lookup.lookup(p.get("name"))

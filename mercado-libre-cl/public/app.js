@@ -23,7 +23,7 @@ function money(v) {return typeof v === "number" ? new Intl.NumberFormat("es-CL",
 function date(v) {const d = new Date(v); return v && !isNaN(d) ? d.toLocaleString("es-CL",{timeZone:"America/Santiago"}) : unknown}
 function safeLink(text, url) {
   const a = el("a",text);
-  try {const u = new URL(url); if(u.protocol === "https:" && ["docs.google.com","www.mercadolibre.cl"].includes(u.hostname)) a.href=u.href} catch (_) {}
+  try {const u = new URL(url); if(u.protocol === "https:" && ["docs.google.com","www.mercadolibre.cl","articulo.mercadolibre.cl"].includes(u.hostname)) a.href=u.href} catch (_) {}
   a.target="_blank"; a.rel="noopener noreferrer"; return a;
 }
 async function api(action, payload) {
@@ -51,6 +51,14 @@ document.addEventListener("visibilitychange",()=>{
 async function enter() {
   $("login").hidden=true;$("app").hidden=false;
   await refresh();
+  let id;
+  try{id=sessionStorage.getItem("radar.pending")}catch(_){}
+  if(id && !activeRun){
+    activeRun=true;$("run-button").disabled=true;$("run-progress").hidden=false;
+    $("progress-phase").textContent="Comprobando investigación "+id;
+    try{await reconcileRun("resume",{run_id:id},null,++reconciliationGeneration)}
+    finally{activeRun=false;$("run-button").disabled=false;$("progress-motion").hidden=true}
+  }
 }
 async function refresh() {
   const [s,r] = await Promise.all([api("state"),api("radar")]);
@@ -94,8 +102,12 @@ function renderRadar() {
   for(const p of rows) {
     const tr=el("tr"), first=el("td"), product=el("div",null,"product");
     if(p.image){const img=el("img");img.src=p.image;img.alt="";img.referrerPolicy="no-referrer";product.append(img)}
-    const b=el("button",fmt(p.title),"link-button");b.addEventListener("click",()=>showDetail(p.subject_key || p.catalog));product.append(b);first.append(product);tr.append(first);
-    for(const val of [money(p.price_median_clp),fmt(p.ranking_position),fmt(Array.isArray(p.counts_cl_30d)?p.counts_cl_30d[0]:null),
+    const b=el("button",fmt(p.title)===unknown?p.subject_key:fmt(p.title),"link-button");b.addEventListener("click",()=>showDetail(p.subject_key || p.catalog));product.append(b);first.append(product);tr.append(first);
+    const price=typeof p.price_median_clp==="number"?money(p.price_median_clp):p.sample_price_clp?money(p.sample_price_clp)+" (muestra)":unknown;
+    const rank=typeof p.ranking_position==="number"?p.ranking_position:"Sin posición verificada";
+    const recent=p.counts_cl_30d?.[0], evidence=p.listing_review_evidence;
+    const reviews=typeof recent==="number"?recent:evidence?.accepted_unique===0?"Sin reseñas verificables":"Sin dato de Chile";
+    for(const val of [price,rank,reviews,
       fmt(p.momentum)+" · "+fmt(p.momentum_status)]) tr.append(el("td",val));
     const sig=el("td");sig.append(lights(p.signals));tr.append(sig,el("td",fmt(p.confidence)),el("td",fmt(p.decision)));body.append(tr);
   }
@@ -120,10 +132,18 @@ async function showDetail(catalog) {
     if(p.listing_review_evidence && typeof p.listing_review_evidence==="object"){
       const e=p.listing_review_evidence;
       grid.append(panel("Evidencia de reseñas de publicación",[
-        ["Publicación",e.subject_id],["Reseñas únicas en captura",e.accepted_unique],
+        ["Publicación",e.subject_id],["Primera reseña chilena en la captura",date(e.first_cl)],["Reseñas únicas en captura",e.accepted_unique],
         ["Reseñas con país Chile en captura",e.chile_in_capture],["Cobertura",e.coverage],
         ["Ejecución del actor",e.actor_run_id],["Capturada",date(e.captured_at)],["Adquisición",e.acquisition]]));
     }
+    if(p.sample_source) grid.append(panel("Muestra original de categoría",[
+      ["Publicación",p.sample_source.listing],["Precio puntual, fuera de la mediana",money(p.sample_price_clp)],
+      ["Captura",date(p.sample_source.captured_at)],["Fuente",p.sample_source.run_id]]));
+    grid.append(panel("Alcance de los datos",[
+      ["Identidad",p.subject_key],["Ranking oficial",typeof p.ranking_position==="number"?p.ranking_position:"Sin posición verificada"],
+      ["Posición en listado (distinta del ranking)",p.listing_position],
+      ...(p.subject_type==="listing"?[["Catálogo vinculado",p.linked_catalog_id]]:[]),
+      ...(p.source_issues?.length?[["Limitaciones de fuentes",p.source_issues]]:[])]));
     const m=typeof p.market_context==="object"?p.market_context:{};
     if(p.catalog_activity_evidence && typeof p.catalog_activity_evidence==="object"){
       const a=p.catalog_activity_evidence;
@@ -214,19 +234,28 @@ async function reconcileRun(action,payload,since,generation) {
     try {await refresh();await loadHistory()} catch(_) {}
     return;
   }
+  let confirmedId=action==="resume"?payload.run_id:null;
   for(let attempt=0;attempt<100 && generation===reconciliationGeneration;attempt++) {
     try {
       const params=new URLSearchParams({action:"progress"});
-      if(action==="resume") params.set("run_id",payload.run_id);
+      if(confirmedId) params.set("run_id",confirmedId);
       else {params.set("url",payload.url);params.set("since",since)}
       const res=await fetch("/api/portal?"+params,{credentials:"same-origin",cache:"no-store"});
       if(res.status===401) {showLogin();return}
       if(res.ok) {
         const {run}=await res.json();
+        if(run?.id && generation===reconciliationGeneration){
+          confirmedId=run.id;
+          if(run.status==="running"){
+            try{sessionStorage.setItem("radar.pending",run.id)}catch(_){}
+            $("progress-phase").textContent="En curso · "+run.id;
+          }
+        }
         if(run && run.status!=="running" && generation===reconciliationGeneration) {
+          try{sessionStorage.removeItem("radar.pending")}catch(_){}
           const box=$("run-result");
           $("progress-phase").textContent="Estado confirmado: "+fmt(run.status);
-          box.replaceChildren(panel("Estado de investigación",[["ID",run.id],["Estado",run.status]]));
+          box.replaceChildren(panel("Estado de investigación",[["ID",run.id],["Estado",run.status],["Costo USD",run.cost_usd],["Finalistas",run.finalists],["Limitaciones",run.limitations]]));
           const b=el("button","Ver Radar actualizado","secondary");
           b.addEventListener("click",()=>{page("radar");refresh().catch(e=>notice(e.message))});
           box.append(b);
@@ -238,6 +267,7 @@ async function reconcileRun(action,payload,since,generation) {
     await new Promise(resolve=>setTimeout(resolve,3000));
   }
   if(generation===reconciliationGeneration) {
+    $("progress-phase").textContent="Estado pendiente · revisa Historial "+(confirmedId||"");
     try {await refresh();await loadHistory()} catch(_) {}
   }
 }
@@ -261,7 +291,7 @@ async function runAction(action,payload,button) {
   $("progress-motion").hidden=false;
   const tick=()=>{$("elapsed").textContent=elapsedText(performance.now()-started)};
   tick();const timer=setInterval(tick,250);
-  let polling=true, since=null, pollTimer;
+  let polling=true, since=null, pollTimer, knownId=null;
   async function poll() {
     if(!polling) return;
     try {
@@ -273,6 +303,10 @@ async function runAction(action,payload,button) {
       if(res.ok && polling) {
         const {run}=await res.json();
         if(run && polling) {
+          if(run.status==="running"){
+            knownId=run.id;
+            try{sessionStorage.setItem("radar.pending",run.id)}catch(_){}
+          }
           const p=run.progress || {}, label=phaseLabels[p.phase] || "Esperando al servidor";
           const count=Number.isInteger(p.total) && p.total>0 ? " · "+p.completed+"/"+p.total+" finalistas" : "";
           $("progress-phase").textContent=(run.status==="running"?label+count:"Estado: "+run.status)+" · "+run.id;
@@ -285,18 +319,26 @@ async function runAction(action,payload,button) {
     if(action==="run") {try {since=(await api("clock")).now} catch(_) {}}
     if(action==="resume" || since) poll();
     const r=await api(action,payload);
+    polling=false;
+    if(r.technical_status==="running" && r.run_id){
+      await reconcileRun("resume",{run_id:r.run_id},null,generation);return;
+    }
+    try{sessionStorage.removeItem("radar.pending")}catch(_){}
     $("progress-phase").textContent="Estado final: "+fmt(r.technical_status);
     box.replaceChildren(panel("Resultado técnico",[["ID",r.run_id],["Estado",r.technical_status],["Costo USD",r.cost_usd],["Reservado USD",r.reserved_usd],["Finalistas",r.finalists],["Limitaciones",r.limitations]]));
     const activity=categorySample(r.category_sample_summary);if(activity)box.append(activity);
-    await refresh();await loadHistory();const b=el("button","Ver historial","secondary");b.addEventListener("click",()=>page("history"));box.append(b);
+    try{await refresh();await loadHistory()}catch(_){notice("Resultado recibido. Vuelve a abrir Radar para actualizar.")}
+    const b=el("button","Ver historial","secondary");b.addEventListener("click",()=>page("history"));box.append(b);
   } catch(e){
-    if(e.httpStatus && e.httpStatus<500) {
+    polling=false;
+    if(e.httpStatus && (e.httpStatus<500 || e.message.includes("Faltan credenciales"))) {
       $("progress-phase").textContent="Solicitud rechazada";
       box.replaceChildren(el("p",e.message));
     } else {
       $("progress-phase").textContent="Resultado sin confirmar";
       box.replaceChildren(el("p","Se perdió la respuesta. Estamos consultando el estado guardado; evita repetir la investigación."));
-      void reconcileRun(action,payload,since,generation);
+      if(knownId) await reconcileRun("resume",{run_id:knownId},null,generation);
+      else await reconcileRun(action,payload,since,generation);
     }
   } finally {
     polling=false;clearTimeout(pollTimer);clearInterval(timer);tick();
@@ -305,14 +347,39 @@ async function runAction(action,payload,button) {
 }
 $("resume-form").addEventListener("submit",e=>{e.preventDefault();resume($("resume-id").value.trim(),e.currentTarget.querySelector("button"))});
 function resume(id,b){page("new");return runAction("resume",{run_id:id},b)}
-$("url").addEventListener("input",()=>{
+const originalHelp=$("query-help").textContent;
+function adjustSearch(){
+  const title=$("search-mode").value==="title", url=/^https?:\/\//i.test($("url").value.trim());
+  $("query-label").textContent=title?"Título de publicación o enlace":"Enlace o nombre de categoría";
+  $("url").placeholder=title?"Ej. Cadena Cuban Link 8mm":"Ej. mascotas o un enlace";
+  $("query-help").textContent=title&&!url?"Buscar hasta 20 publicaciones cuesta como máximo USD 0,25. Elige una para analizarla. Máximo total por búsqueda y un análisis USD 2.":originalHelp;
   $("category-options").hidden=true;
-  $("run-button").textContent=/^https?:\/\//i.test($("url").value.trim())?"Investigar":"Buscar categoría";
-});
+  $("run-button").textContent=url?"Investigar":title?"Buscar publicaciones":"Buscar categoría";
+}
+$("search-mode").addEventListener("change",adjustSearch);
+$("url").addEventListener("input",adjustSearch);
+async function searchTitles(value,button,box){
+  activeRun=true;button.disabled=true;box.hidden=false;
+  box.replaceChildren(el("p","Buscando publicaciones en Chile…"));
+  try{
+    const r=await api("resolve_title",{name:value});
+    box.replaceChildren(el("h3","Elige una publicación para investigar"),
+      el("p",value+" · "+(r.cached?"Caché":"Consulta nueva")+" · "+date(r.captured_at)+" · USD "+fmt(r.cost)));
+    for(const item of r.options || []){
+      const b=el("button","Investigar "+item.title+" · "+money(item.price)+" · "+item.id,"category-choice");
+      b.addEventListener("click",()=>runAction("run",{url:item.url},button));
+      box.append(b,safeLink("Ver publicación",item.url));
+    }
+    if(!r.options?.length)box.append(el("p","Sin coincidencias verificables en la muestra. Prueba menos palabras o pega el enlace."));
+    refresh().catch(()=>{});
+  }catch(e){box.replaceChildren(el("p",e.message+" Puedes usar el enlace directo."))}
+  finally{activeRun=false;button.disabled=false}
+}
 $("run-form").addEventListener("submit",async e=>{
   e.preventDefault();if(activeRun){notice("Ya hay una investigación en curso.");return}
   const value=$("url").value.trim(), button=$("run-button"), box=$("category-options");
   if(/^https?:\/\//i.test(value)){runAction("run",{url:value},button);return}
+  if($("search-mode").value==="title")return searchTitles(value,button,box);
   button.disabled=true;box.hidden=false;box.replaceChildren(el("p","Buscando categorías en Mercado Libre Chile…"));
   try {
     const r=await api("resolve_category",{name:value});
