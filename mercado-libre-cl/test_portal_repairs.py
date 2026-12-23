@@ -47,3 +47,17 @@ class Repairs(unittest.TestCase):
         rows = [review(1,3), review(2,20,country="AR"), review(3,25,product="MLC555")]
         result = listing_reviews.apply_capture(base(), LISTING, raw(rows),"fixture",NOW)
         self.assertEqual(result["listing_review_evidence"]["first_cl"],rows[0]["publishedAt"])
+
+    def test_exact_publication_fallback(self):
+        import listing_agent
+        listing = "MLC2843366478"
+        url = "https://articulo.mercadolibre.cl/MLC-2843366478-cadena-cuban-link-8mm-_JM"
+        row = dict(id=listing, title="Cadena Cuban Link 8mm", site="MLC", price=31199)
+        with patch("market_context.get_capture", return_value=({"payload": [dict(row,id="MLC1"), row]}, True)) as cache:
+            raw, acquisition = listing_agent.search_listing_capture(MagicMock(), "fixture", listing, url, None)
+            self.assertEqual(acquisition, "reutilizada")
+            self.assertEqual(listing_agent.exact_listing(raw["payload"], listing), row)
+            self.assertEqual(cache.call_args.args[4]["searchQueries"], ["cadena cuban link 8mm"])
+        self.assertIsNone(listing_agent.exact_listing([dict(row,itemId="MLC1"),dict(row,is_ad=True)], listing))
+        with patch("market_context.get_capture", return_value=({"payload": [dict(row,id="MLC1")]}, True)):
+            self.assertIsNone(listing_agent.search_listing_capture(MagicMock(), "fixture", listing, url, None))
