@@ -12,11 +12,27 @@ WITH base AS (
 ), items AS (
  SELECT id, catalog_id AS catalog, url, started_at, finished_at, status,
         details->'analysis' AS analysis, details->'sources' AS sources,
-        details->>'kind' AS kind, NULL::jsonb AS comparison
+        details->>'kind' AS kind, NULL::jsonb AS comparison,
+        NULL::jsonb AS sample, details->'limitations' AS issues
  FROM base WHERE jsonb_typeof(details->'analysis')='object'
  UNION ALL
  SELECT b.id, e.key, b.url, b.started_at, b.finished_at, b.status,
-        e.value->'analysis', e.value->'sources', b.details->>'kind', e.value->'comparison'
+        e.value->'analysis', e.value->'sources', b.details->>'kind', e.value->'comparison',
+        CASE WHEN b.details->>'kind'='category' AND e.key ~ '^MLC[0-9]+$'
+          AND (coalesce(e.value->'analysis'->>'title','') IN ('','no sé')
+               OR jsonb_typeof(e.value->'analysis'->'price_median_clp') IS DISTINCT FROM 'number')
+        THEN (SELECT jsonb_build_object('listing',x->>'id','title',x->>'title',
+                'price',x->'price','currency',x->>'currency','catalog',x->>'product_id',
+                'captured_at',r.captured_at,'run_id',r.actor_run_id)
+              FROM raw_results r CROSS JOIN LATERAL jsonb_array_elements(
+                CASE WHEN jsonb_typeof(r.payload)='array' THEN r.payload ELSE '[]'::jsonb END) x
+              WHERE r.source='category_sample'
+                AND r.actor_run_id=b.details#>>'{category_sample_summary,source,run_id}'
+                AND r.captured_at<=b.finished_at AND x->>'product_id'=e.key
+                AND x->>'id' ~ '^MLC[0-9]+$'
+                AND coalesce(x->>'isAd','false')!='true' AND coalesce(x->>'is_ad','false')!='true'
+                AND coalesce(x->>'sponsored','false')!='true' AND coalesce(x->>'isSponsored','false')!='true'
+              ORDER BY x->>'id' LIMIT 1) END, e.value->'limitations'
  FROM base b CROSS JOIN LATERAL jsonb_each(
     CASE WHEN jsonb_typeof(b.details->'results')='object' THEN b.details->'results' ELSE '{}'::jsonb END
  ) e WHERE jsonb_typeof(e.value->'analysis')='object'
@@ -27,7 +43,7 @@ FIELDS = ("title", "listing", "price_median_clp", "sold_text", "sold_scope", "so
           "momentum_validated", "variation_observed_pct", "ranking_position", "ranking_category",
           "category", "sellers_observed", "competition", "full_observed", "trends", "timing",
           "confidence", "decision", "reason", "signals", "complaints", "differentiation", "coverage",
-          "selection_evidence", "catalog_activity_evidence", "listing_review_evidence")
+          "linked_catalog_id", "listing_position", "selection_evidence", "catalog_activity_evidence", "listing_review_evidence")
 
 
 def image_url(value):
@@ -44,6 +60,14 @@ def image_url(value):
 def project(row):
     a = row.get("analysis") or {}
     result = {k: a.get(k, UNKNOWN) for k in FIELDS}
+    result["source_issues"] = row.get("issues") or []
+    sample = row.get("sample") or {}
+    if sample.get("catalog") == row["catalog"] and sample.get("listing"):
+        result["sample_source"] = {k: sample.get(k) for k in ("listing", "captured_at", "run_id")}
+        if not result["title"] or result["title"] == UNKNOWN:
+            result["title"] = sample.get("title") or row["catalog"]
+        if sample.get("currency") == "CLP" and type(sample.get("price")) in (int, float) and sample["price"] > 0:
+            result["sample_price_clp"] = sample["price"]
     if a.get("subject_type") == "listing" and row["catalog"] == "listing:" + str(a.get("subject_id")):
         listing = a["subject_id"]
         if not __import__("re").fullmatch(r"MLC[0-9]{1,15}", listing):
@@ -156,7 +180,9 @@ def progress(db, *, url=None, since=None, run_id=None):
     from datetime import datetime
     import uuid
     if run_id:
-        row = db.execute("""SELECT id,status,started_at,finished_at,details->'portal_progress' AS progress
+        row = db.execute("""SELECT id,status,started_at,finished_at,cost_usd,reserved_usd,
+            details->'limitations' AS limitations,details->'finalists' AS finalists,
+            details->'portal_progress' AS progress
             FROM research_runs WHERE id=%s
             AND url ~ '^https://(www[.]|listado[.]|articulo[.])?mercadolibre[.]cl/'""",
             (uuid.UUID(str(run_id)),)).fetchone()
@@ -164,7 +190,9 @@ def progress(db, *, url=None, since=None, run_id=None):
         stamp = datetime.fromisoformat(str(since).replace("Z", "+00:00"))
         if not stamp.tzinfo or not url:
             raise ValueError("progress")
-        row = db.execute("""SELECT id,status,started_at,finished_at,details->'portal_progress' AS progress
+        row = db.execute("""SELECT id,status,started_at,finished_at,cost_usd,reserved_usd,
+            details->'limitations' AS limitations,details->'finalists' AS finalists,
+            details->'portal_progress' AS progress
             FROM research_runs WHERE url=%s AND
             (status='running' OR started_at >= %s OR finished_at >= %s)
             ORDER BY (status='running') DESC, coalesce(finished_at,started_at) DESC LIMIT 1""",
