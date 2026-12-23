@@ -30,7 +30,7 @@ async function api(action, payload) {
   const opts = payload ? {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,...payload})} : {};
   const r = await fetch("/api/portal" + (payload ? "" : "?action=" + encodeURIComponent(action)), {...opts,credentials:"same-origin",cache:"no-store"});
   let data; try {data=await r.json()} catch (_) {throw Error("Respuesta inválida del servidor")}
-  if (!r.ok) {if(r.status===401 && action!=="login") showLogin(); throw Error(data.error || "Operación fallida")}
+  if (!r.ok) {if(r.status===401 && action!=="login") showLogin(); const e=Error(data.error || "Operación fallida");e.httpStatus=r.status;throw e}
   return data;
 }
 function notice(s) {$("notice").textContent=s || ""}
@@ -39,7 +39,15 @@ function page(name) {
   pages.forEach(p=>$(p).hidden=p!==name);
   document.querySelectorAll("[data-page]").forEach(b=>{b.classList.toggle("active",b.dataset.page===name);b.setAttribute("aria-current",b.dataset.page===name?"page":"false")});
 }
-document.querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",()=>{page(b.dataset.page);notice("");if(b.dataset.page==="history") loadHistory().catch(e=>notice(e.message))}));
+document.querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",()=>{
+  page(b.dataset.page);notice("");
+  if(b.dataset.page==="history") loadHistory().catch(e=>notice(e.message));
+  if(b.dataset.page==="radar") refresh().catch(e=>notice("No se pudo actualizar el Radar. "+e.message));
+}));
+document.addEventListener("visibilitychange",()=>{
+  if(document.visibilityState==="visible" && !$("app").hidden && !$("radar").hidden)
+    refresh().catch(()=>{});
+});
 async function enter() {
   $("login").hidden=true;$("app").hidden=false;
   await refresh();
@@ -198,7 +206,41 @@ async function loadHistory() {
   }
   if(!box.children.length)box.append(el("p","Sin investigaciones guardadas."));
 }
-let activeRun=false;
+let activeRun=false, reconciliationGeneration=0;
+// Una respuesta perdida no confirma que el servidor haya detenido la investigación.
+// Esta consulta solo lee el estado y nunca inicia ni recupera una extracción.
+async function reconcileRun(action,payload,since,generation) {
+  if(action!=="resume" && !since) {
+    try {await refresh();await loadHistory()} catch(_) {}
+    return;
+  }
+  for(let attempt=0;attempt<100 && generation===reconciliationGeneration;attempt++) {
+    try {
+      const params=new URLSearchParams({action:"progress"});
+      if(action==="resume") params.set("run_id",payload.run_id);
+      else {params.set("url",payload.url);params.set("since",since)}
+      const res=await fetch("/api/portal?"+params,{credentials:"same-origin",cache:"no-store"});
+      if(res.status===401) {showLogin();return}
+      if(res.ok) {
+        const {run}=await res.json();
+        if(run && run.status!=="running" && generation===reconciliationGeneration) {
+          const box=$("run-result");
+          $("progress-phase").textContent="Estado confirmado: "+fmt(run.status);
+          box.replaceChildren(panel("Estado de investigación",[["ID",run.id],["Estado",run.status]]));
+          const b=el("button","Ver Radar actualizado","secondary");
+          b.addEventListener("click",()=>{page("radar");refresh().catch(e=>notice(e.message))});
+          box.append(b);
+          try {await refresh();await loadHistory()} catch(_) {}
+          return;
+        }
+      }
+    } catch(_) {}
+    await new Promise(resolve=>setTimeout(resolve,3000));
+  }
+  if(generation===reconciliationGeneration) {
+    try {await refresh();await loadHistory()} catch(_) {}
+  }
+}
 const phaseLabels={products:"Identificando producto",competition:"Revisando competencia",
   reviews:"Consultando reseñas",ranking:"Consultando ranking",trends:"Consultando Trends",
   context:"Revisando concepto y tendencias",analysis:"Calculando indicadores",
@@ -211,6 +253,7 @@ function elapsedText(ms) {
 }
 async function runAction(action,payload,button) {
   if(activeRun){notice("Ya hay una investigación en curso.");return}
+  const generation=++reconciliationGeneration;
   activeRun=true;button.disabled=true;$("run-button").disabled=true;
   $("category-options").hidden=true;
   const box=$("run-result"), started=performance.now(), progress=$("run-progress");
@@ -247,8 +290,14 @@ async function runAction(action,payload,button) {
     const activity=categorySample(r.category_sample_summary);if(activity)box.append(activity);
     await refresh();await loadHistory();const b=el("button","Ver historial","secondary");b.addEventListener("click",()=>page("history"));box.append(b);
   } catch(e){
-    $("progress-phase").textContent="Resultado sin confirmar";
-    box.replaceChildren(el("p",e.message+" Revisa Historial antes de repetir."));
+    if(e.httpStatus && e.httpStatus<500) {
+      $("progress-phase").textContent="Solicitud rechazada";
+      box.replaceChildren(el("p",e.message));
+    } else {
+      $("progress-phase").textContent="Resultado sin confirmar";
+      box.replaceChildren(el("p","Se perdió la respuesta. Estamos consultando el estado guardado; evita repetir la investigación."));
+      void reconcileRun(action,payload,since,generation);
+    }
   } finally {
     polling=false;clearTimeout(pollTimer);clearInterval(timer);tick();
     $("progress-motion").hidden=true;activeRun=false;button.disabled=false;$("run-button").disabled=false;
