@@ -29,6 +29,33 @@ def find_capture(db, listing, cutoff=None):
         ORDER BY captured_at DESC LIMIT 1""", (cutoff, listing)).fetchone()
 
 
+def exact_listing(payload, listing):
+    """Aceptar solamente la publicación solicitada, con identidad no contradictoria."""
+    return next((r for r in payload if isinstance(r, dict) and not sponsored(r)
+                 and (r.get("itemId") or r.get("id")) == listing
+                 and all(r.get(k) in (None, "", listing) for k in ("id", "itemId"))
+                 and r.get("site", "MLC") == "MLC" and r.get("site_id", "MLC") == "MLC"), None)
+
+
+def search_listing_capture(db, run_id, listing, url, deadline):
+    """Recuperar una muestra exacta por título si el actor de detalle no devuelve la ficha."""
+    import hashlib
+    from market_context import get_capture
+    p = urlparse(url)
+    if listing_from_url(url) != listing or p.hostname != "articulo.mercadolibre.cl":
+        return None
+    match = re.fullmatch(r"/MLC-?\d{1,15}-([a-zA-Z0-9-]+)(?:-_JM)?/?", p.path, re.I)
+    if not match:
+        return None
+    query = " ".join(match.group(1).strip("-").split("-"))
+    if len(query) < 3 or len(query) > 140:
+        return None
+    key = "title:" + hashlib.sha256(query.casefold().encode()).hexdigest()
+    raw, cached = get_capture(db, run_id, key, "market_search",
+        {"searchQueries": [query], "site": "MLC", "maxResults": 20, "includeDetails": False}, deadline)
+    return (raw, "reutilizada" if cached else "nueva extracción") if exact_listing(raw["payload"], listing) else None
+
+
 def product_capture(db, run_id, listing, url, deadline):
     import agent
     key = listing_key(listing)
@@ -98,8 +125,19 @@ def finish_listing(db, run_id, url, listing, capture, deadline):
             issues.append(acquisition)
     if source:
         sources.append(source)
-    row = next((r for r in payload if isinstance(r, dict) and
-                (r.get("itemId") or r.get("id")) == listing), None)
+    row = exact_listing(payload, listing)
+    if not row and os.getenv("FEATURE_LISTING_REVIEWS", "false").lower() == "true":
+        try:
+            fallback = search_listing_capture(db, run_id, listing, url, deadline)
+            if fallback:
+                raw, acquisition = fallback
+                row = exact_listing(raw["payload"], listing)
+                source = {"source": "market_search", "run_id": raw["actor_run_id"],
+                          "captured_at": str(raw["captured_at"]), "acquisition": acquisition}
+                sources.append(source)
+                issues.append("Ficha identificada en muestra de búsqueda; detalle completo no disponible")
+        except Exception as exc:
+            issues.append("Búsqueda complementaria: " + type(exc).__name__)
     ident = identity(row) if row else None
     if not ident or sponsored(row):
         issues.append("No se encontró la publicación exacta en la fuente")
@@ -115,7 +153,8 @@ def finish_listing(db, run_id, url, listing, capture, deadline):
     result = listing_analysis(entry, source)
     result["linked_catalog_id"] = linked_catalog or "no sé"
     if os.getenv("FEATURE_LISTING_REVIEWS", "false").lower() == "true":
-        result, refs, issues = enrich(db, run_id, listing, result, deadline)
+        result, refs, review_issues = enrich(db, run_id, listing, result, deadline)
+        issues += review_issues
         sources += refs
     else:
         issues.append("Reseñas de publicación deshabilitadas")
