@@ -512,7 +512,7 @@ def main():
         return
     from listing_agent import listing_from_url
     listing = listing_from_url(args.url)
-    if listing and args.dry_run:
+    if listing and args.dry_run and os.getenv("FEATURE_LISTING_ANALYSIS", "false").lower() == "true":
         print(json.dumps({"subject_type": "listing", "subject_id": listing, "network_extractions": False,
                           "max_usd": 0, "source": "muestra de categoría almacenada",
                           "requires_feature": "FEATURE_LISTING_ANALYSIS"}, ensure_ascii=False, indent=2))
@@ -548,7 +548,7 @@ def main():
 
 def run_research(url, deadline=None, resume_id=None):
     from listing_agent import listing_from_url, run_listing
-    if listing_from_url(url):
+    if os.getenv("FEATURE_LISTING_ANALYSIS", "false").lower() == "true" and listing_from_url(url):
         if resume_id:
             raise ValueError("Recuperar publicación mediante su ID de investigación")
         return run_listing(url)
