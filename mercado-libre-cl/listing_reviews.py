@@ -70,8 +70,13 @@ def apply_capture(base, listing, raw, acquisition, now=None):
         "acquisition": acquisition, "coverage": "no demostrada",
         "accepted_unique": len(rows), "rejected": len(raw["payload"]) - len(rows),
         "chile_in_capture": sum(country(r.get("authorCountry")) == "Chile confirmado" for r in rows.values())}
+    base["listing_review_evidence"]["first_cl"] = min(
+        (parse_date(r["publishedAt"]).isoformat() for r in rows.values()
+         if country(r.get("authorCountry")) == "Chile confirmado"), default=None)
     base["reason"] = ("Reseñas observadas de la publicación. Cobertura temporal no demostrada. "
                       "Las reseñas no equivalen a ventas.")
+    if not rows:
+        base["reason"] = "Sin reseñas verificables en la captura. No demuestra ausencia de actividad."
     return base
 
 
