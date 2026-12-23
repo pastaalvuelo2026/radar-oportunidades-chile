@@ -91,5 +91,21 @@ class ListingExtensionTests(unittest.TestCase):
         self.assertTrue(all(mode == "RAW" for mode in modes))
 
 
+    def test_portal_accepts_typed_listing(self):
+        from api.portal import validated_url
+        url = "https://articulo.mercadolibre.cl/MLC-101-producto"
+        self.assertEqual(validated_url(url), url)
+        self.assertEqual(listing_from_url(url), "MLC101")
+        self.assertIsNone(listing_from_url("https://www.mercadolibre.cl/p/MLC101"))
+
+    def test_listing_recovery_is_allowed(self):
+        from portal_data import run_info
+        db = MagicMock()
+        db.execute.return_value.fetchone.return_value = {
+            "kind": "listing", "recoverable": True}
+        result = run_info(db, "00000000-0000-0000-0000-000000000001")
+        self.assertEqual(result["kind"], "listing")
+
+
 if __name__ == "__main__":
     unittest.main()
