@@ -183,7 +183,10 @@ def analyze(catalog, listings, reviews, ranking, trends, now=None, coverage_evid
                "windows_cl_observed": windows, "coverage": "verificada" if comparable else "no demostrada",
                "scope": "identidad analizada; recuentos observados, no ventas",
                "reference_at": now.astimezone(timezone.utc).isoformat()}
-    return {"review_quality": quality, "analysis_reference_at": now.astimezone(timezone.utc).isoformat(),
+    opportunity = ("oportunidad con evidencia validada" if decision == "Candidato" and comparable
+                   else "evidencia insuficiente" if not comparable else "candidato en seguimiento"
+                   if decision == "En seguimiento" else "evaluación comercial")
+    return {"opportunity_evidence_status": opportunity, "review_quality": quality, "analysis_reference_at": now.astimezone(timezone.utc).isoformat(),
             "catalog": catalog, "title": first.get("title") or UNKNOWN,
             "listing": first.get("id") or UNKNOWN, "price_median_clp": median(prices) if prices else UNKNOWN,
             "sold_text": sold_text, "sold_scope": sold_scope, "sold_source": sold_source,

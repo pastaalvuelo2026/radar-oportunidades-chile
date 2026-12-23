@@ -158,6 +158,11 @@ def finish_listing(db, run_id, url, listing, capture, deadline):
         sources += refs
     else:
         issues.append("Reseñas de publicación deshabilitadas")
+    if linked_catalog:
+        from review_scope import cached_comparison
+        comparison = cached_comparison(db, linked_catalog, listing)
+        if comparison:
+            result["review_scope_comparison"] = comparison
     details = {"kind": "listing", "subject_type": "listing", "subject_id": listing,
                "results": {key: {"analysis": result, "sources": sources, "limitations": issues}},
                "sources": sources, "limitations": issues}
