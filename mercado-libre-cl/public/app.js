@@ -172,7 +172,7 @@ function categorySample(summary) {
       for(const row of summary.selection_audit.rows) {
         const id=row.identity || {};
         entries.append(el("li",fmt(row.title)+" · "+fmt(id.listing_id)+" · "+
-          (row.selected?"Catálogo seleccionado":"Fuera de selección")+" · "+fmt(row.reason)));
+          (row.selected?(id.subject_type==="listing"?"Publicación seleccionada":"Catálogo seleccionado"):"Fuera de selección")+" · "+fmt(row.reason)));
       }
       details.append(entries);box.append(details);
     }
@@ -181,9 +181,9 @@ function categorySample(summary) {
 async function loadHistory() {
   const r=await api("history"), box=$("runs");box.replaceChildren();
   for(const run of r.runs || []) {
-    const item=el("div",null,"run");item.append(el("h3",fmt(run.kind)+" · "+fmt(run.catalog_id)),
+    const item=el("div",null,"run");item.append(el("h3",fmt(run.kind)+" · "+fmt(run.subject_id || run.catalog_id)),
       el("p",date(run.started_at)+" · "+run.status+" · USD "+fmt(run.cost_usd)),el("small","ID: "+run.id));
-    if(run.recoverable && (!run.kind || run.kind==="category")) {
+    if(run.recoverable && (!run.kind || run.kind==="category" || run.kind==="listing")) {
       const b=el("button","Recuperar investigación","secondary");b.addEventListener("click",()=>resume(run.id,b));item.append(el("br"),b);
     }
     const activity=categorySample(run.category_sample_summary);if(activity)item.append(activity);
