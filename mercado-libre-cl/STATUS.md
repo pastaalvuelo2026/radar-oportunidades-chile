@@ -245,3 +245,9 @@ Despliegue final Vercel dpl_273P7hihEWYVw36mbgXYApMnJMhD. Estado READY y endpoin
 - PR 15 integrado en main mediante 6231d349b8791b35d3f885b8fd0c369e53d41c20. Preview dpl_F7PkZtoVLPsUZH91bkitGoYQFk3W: 90 pruebas aprobadas. Se corrigió una regresión de la prueba de identidad antes de integrar.
 - Vercel producción dpl_33sQNjH3cZ7UAUzrnatMKVWaU4Mm en estado READY, dominio mercado-libre-cl.vercel.app. FEATURE_LISTING_REVIEWS activada en producción.
 - No se ejecutó una investigación pagada adicional en producción durante el despliegue. Queda pendiente comprobar una investigación iniciada por el usuario, publicación en Sheets y reutilización de caché. El ranking depende de la respuesta del actor y permanece desconocido si no identifica la publicación.
+
+### Actualización del Radar tras pérdida de respuesta
+
+- El portal vuelve a consultar las fichas al abrir Radar o regresar a esa pestaña. Ante pérdida de respuesta consulta el estado existente por GET y actualiza la vista al finalizar, sin repetir extracciones.
+- Caso Collares be44e538-e64a-4718-a40a-fa217cc74350: Neon contiene cinco fichas con reseñas por publicación, con cobertura no demostrada. El ranking sigue sin evidencia verificable.
+- Prueba local de interfaz con respuestas simuladas y comprobación de sintaxis JavaScript. Sin llamadas pagadas ni cambios de esquema.
