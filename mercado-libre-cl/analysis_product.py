@@ -171,7 +171,19 @@ def analyze(catalog, listings, reviews, ranking, trends, now=None, coverage_evid
                       "points_with_data": sum(any(p.get("hasData") or [])
                           for p in (t.get("interestOverTime_timelineData") or [])),
                       "url": t.get("inputUrlOrTerm") or UNKNOWN} for t in (trends or [])]
-    return {"analysis_reference_at": now.astimezone(timezone.utc).isoformat(),
+    # Indicadores informativos: no cambian las listas ni las fórmulas históricas.
+    dated_cl = [r for r in unique.values() if country(r.get("authorCountry")) == "Chile confirmado"
+                and parse_date(r.get("publishedAt")) and parse_date(r["publishedAt"]) <= now]
+    days = [(now - parse_date(r["publishedAt"])).total_seconds() / 86400 for r in dated_cl]
+    windows = {str(n): sum(0 <= age < n for age in days) if dated_cl else UNKNOWN
+               for n in (7, 30, 60, 90)}
+    quality = {"status": "verificada" if comparable else "parcial" if unique else "no disponible",
+               "unique_reviews": len(unique), "chile_dated": len(dated_cl),
+               "without_comment_cl": sum(not str(r.get("text") or "").strip() for r in dated_cl),
+               "windows_cl_observed": windows, "coverage": "verificada" if comparable else "no demostrada",
+               "scope": "identidad analizada; recuentos observados, no ventas",
+               "reference_at": now.astimezone(timezone.utc).isoformat()}
+    return {"review_quality": quality, "analysis_reference_at": now.astimezone(timezone.utc).isoformat(),
             "catalog": catalog, "title": first.get("title") or UNKNOWN,
             "listing": first.get("id") or UNKNOWN, "price_median_clp": median(prices) if prices else UNKNOWN,
             "sold_text": sold_text, "sold_scope": sold_scope, "sold_source": sold_source,

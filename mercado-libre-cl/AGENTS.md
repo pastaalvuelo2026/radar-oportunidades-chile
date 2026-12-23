@@ -31,3 +31,6 @@
 
 - Versionar la política de selección de finalistas: priorizar ranking oficial válido; usar hasta tres señales de contadores acumulados por publicación identificada y completar con reseñas/valoraciones/listado si quedan plazas. Conservar el plan y fuentes de cada investigación al recuperar; no recalcular selecciones históricas.
 - La reseña chilena más antigua de una captura es evidencia de actividad del catálogo, nunca fecha de creación de la publicación. No habilitar actores de antigüedad sin evidencia real de identidad y fecha, ni relajar el control efectivo de gasto.
+
+- Para nuevas categorías con selector V4: no completar cinco plazas sin señal comercial. Ranking oficial, cantidad positiva de reseñas o contador visible acumulado de al menos 10 (provisional) permiten profundizar, no validar oportunidad. Conservar versiones y planes históricos; permitir cero finalistas. FEATURE_EVIDENCE_SELECTOR=false restaura V3 para nuevas investigaciones.
+- Las valoraciones fechadas sin texto cuentan; calidad y ventanas acumuladas 7/30/60/90 son informativas y no cambian los cálculos originales. No mezclar reseñas de publicación y catálogo vinculado sin identidad y cobertura verificadas.

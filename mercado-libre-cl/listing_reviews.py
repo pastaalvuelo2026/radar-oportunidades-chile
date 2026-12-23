@@ -59,7 +59,7 @@ def apply_capture(base, listing, raw, acquisition, now=None):
     for field in ("counts_cl_30d", "daily_observed", "weekly_observed", "variation_observed_pct",
                   "momentum_observed", "momentum_validated", "momentum_status", "momentum",
                   "origins", "ratings", "complaints", "differentiation", "coverage", "demand",
-                  "confidence", "confidence_reference_60d"):
+                  "confidence", "confidence_reference_60d", "review_quality"):
         base[field] = metrics[field]
     for signal in ("demanda", "momentum"):
         base["signals"][signal] = metrics["signals"][signal]

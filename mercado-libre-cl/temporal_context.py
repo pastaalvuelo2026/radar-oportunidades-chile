@@ -47,8 +47,9 @@ def temporal_context(analysis, sources=()):
         description = UNKNOWN
     review_sources = [
         {"source": s.get("source") or UNKNOWN, "run_id": s.get("run_id") or s.get("actor_run_id") or UNKNOWN,
-         "captured_at": s.get("captured_at") or UNKNOWN}
-        for s in sources or () if isinstance(s, dict) and s.get("source") in ("reviews", "review_backup")
+         "captured_at": s.get("captured_at") or UNKNOWN,
+         "acquisition": s.get("acquisition") or UNKNOWN}
+        for s in sources or () if isinstance(s, dict) and s.get("source") in ("reviews", "review_backup", "listing_reviews")
     ]
     return {
         "analysis_reference_at": ref.isoformat() if ref else UNKNOWN,
