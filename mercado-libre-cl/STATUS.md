@@ -259,3 +259,26 @@ Despliegue final Vercel dpl_273P7hihEWYVw36mbgXYApMnJMhD. Estado READY y endpoin
 - Lectura real de Neon, investigación 083d1714-2122-4821-a130-8d7097284c05. El catálogo MLC2120936103 recupera de la muestra cBOLkOU7FdxPLAa2t la publicación MLC3309033274, Pack 10 Cadenas De 2mm Acero Plateado, CLP 5480. Precio puntual separado de mediana. Collar Luna y Sol MLC4480640948 conserva [2,6,1]. Sin escrituras sobre esas investigaciones.
 - Pruebas en Vercel de la rama bcb9391, 95 Python aprobadas, sintaxis JS y recuperación simulada aprobadas. Localmente falta la dependencia Google para una prueba y no está disponible el binario de Chromium. Se añadió otra prueba con DOM simulado para el flujo título / elección / corte de red, y un control adicional de sitio MLC.
 - Pendientes prueba real del nuevo modo con Apify y validación en Safari móvil. Sin llamadas pagadas a Apify o IA. Sin migraciones ni cambios de Sheets, fórmulas o seguimiento del 26.
+
+
+### 23 de diciembre de 2026 — Pruebas reales de publicación y título (05:54–05:57 Chile)
+
+Autorización USD 1 total. Ocho ejecuciones reales, costo acumulado USD 0,036750; saldo USD 0,963250. Se ejecutaron tres tandas: primera máximo USD 0,80; segunda máximo USD 0,50 después de liquidar la primera; tercera máximo USD 0,20 tras liquidar ambas. Todos los runs confirmaron maxTotalChargeUsd y estado SUCCEEDED; cero filas no implica éxito comercial. Gasto registrado separadamente en Neon research_runs 62819c3e-3c5a-4f3d-89f4-886dfd71c8d5, kind=actor_validation, reserva 0. Sin actualización de capturas originales ni de hojas comerciales. Datasets originales en Apify sujetos a retención del servicio.
+
+| Prueba | Run | Dataset | Filas | USD |
+|---|---|---|---:|---:|
+| Juanoox: Collar y cadena galvanizada | dZt8LV2M5zZjeKDO6 | z7ercr2hVafPwkcCm | 9 | 0.00550 |
+| Omkar reseñas: Collar y cadena galvanizada | 8ezNkjgbstIuKIHdU | bqeTDuMW2eMVNb1st | 0 | 0.00005 |
+| Omkar búsqueda Cuban Link | rsORzs3Mr6UqBg3NH | D9choAPDoNPt86vWS | 20 | 0.01805 |
+| Omkar detalle: Collar y cadena galvanizada | kunOnTVr3F9twfdr1 | qO9MTefwyqGVLKKv9 | 0 | 0.00005 |
+| Juanoox: Cuban Link URL completa | UJVrLqtwRopHfhGRo | PRddPwFhF78A2kPdY | 11 | 0.00650 |
+| Omkar reseñas: Cuban Link | wqLZTAZjXFDL7OPJy | 3Atm4OkVeueKben1e | 0 | 0.00005 |
+| Omkar detalle: Cuban Link | KJudv60sUshbpY6wF | ToUx1VyeeSDFl3cxI | 0 | 0.00005 |
+| Juanoox: Cuban Link URL corta y MLCU | ASe8j2xMbACo1hpdN | Nb8mRtJESdLQenCzE | 11 | 0.00650 |
+
+- Juanoox: publicación MLC4480640948 (Collar Luna y Sol), 9 IDs únicos con país de autor CL y fechas exactas. Neon ya conserva 9 IDs únicos. Ventanas recientes primero [2,6,1], variaciones -66,7% y +500%, momentum observado desfavorable, validado no evaluable. El log indica AR a nivel global; la identidad MLC y país del autor de cada fila sí se comprobaron. Página 2 vacía.
+- Cadena Cuban Link 8mm, MLC2843366478, sin catálogo informado en Omkar, precio observado CLP 31.199. La búsqueda devolvió 20 filas, el filtro por título seleccionó tres opciones incluyendo coincidencia exacta. Juanoox con URL completa y abreviada devolvió los mismos 11 IDs únicos y país CL; fechas 1 oct–17 dic, ventanas recientes primero [4,2,5], variaciones +100% y -60%; recuperación reciente provisional, no momentum validado. El log informa 15 registros y 4 descartes temporales; no demostrar cobertura total únicamente por ello. Cadena galvanizada MLC1069861945 y su enlace MLCU22241317 devolvieron cero reseñas; no se atribuye ausencia de actividad.
+- Omkar reseñas y productos por publicación devolvieron cero filas debido a challenge wall / servicio de detalle pausado (logs de actores). La búsqueda por texto sí funciona. No activar Omkar reseñas como respaldo automático de publicaciones sin evidencia de identidad, ya que su esquema declara que un item devuelve las reseñas de su catálogo. La respuesta vacía no equivale a cero reseñas.
+- Branch codex/radar-validacion-publicaciones: recuperación acotada por título extraído de slug cuando detalle no entrega la publicación. Solo ID exacto, sitio Chile, sin patrocinados ni IDs contradictorios. Reutiliza clave y caché por título, reserva en la misma investigación y conserva la limitación de detalle. No cambia análisis_product.py, selección, esquema, Sheets o cron. Se agregó prueba con fixtures de coincidencia exacta, rechazo de mezcla y reutilización. No se ha fusionado esa corrección.
+- Verificación en Neon de ejecución 083d1714-2122-4821-a130-8d7097284c05: estado partial, cinco finalistas guardados, costo 0,024100, reserva cero. GET sin sesión a /api/portal?action=radar devuelve HTTP 401. Recuperación de red y título con DOM simulado y sintaxis JS pasan. Suite local 96 pruebas, 95 pasan, una no ejecutable por dependencia google ausente en entorno local (la prueba de Sheets simulada pasó en compilación previa de Vercel junto a las otras 94). No se realizó escritura de prueba real a Sheets ni prueba real desde iPhone.
+- Vercel producción READY en ef001be0d2cc0c2dd5b8cd54b999f3de8108146b. PR 17 integrado en main pero no en producción. Nuevo build de pruebas rechazado HTTP 402 api-deployments-free-per-day, retryAfter 86400. Pendiente construir rama y desplegar después de pruebas completas, sin contratar planes. Mientras tanto no afirmar validación integral del portal. Seguimiento del 26 intacto.
