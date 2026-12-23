@@ -26,6 +26,7 @@ async function check() {
   vm.runInNewContext(source,ctx);
   await ctx.reconcileRun("run",{url:"https://www.mercadolibre.cl/categoria"},"2026-12-23T07:00:00Z",1);
   assert.equal(requests.length,2);
+  assert(requests[1][0].includes("run_id=fixture"));
   assert(requests.every(([url,opts])=>url.startsWith("/api/portal?") && !opts.method));
   assert.equal(phase.textContent,"Estado confirmado: partial");
   assert.equal(refreshes,1);assert.equal(histories,1);
@@ -36,6 +37,6 @@ async function check() {
   await ctx.reconcileRun("resume",{run_id:"fixture"},null,1);
   assert.equal(requests.length,0);
   assert(app.includes('if(b.dataset.page==="radar") refresh()'));
-  assert(app.includes("void reconcileRun(action,payload,since,generation)"));
+  assert(app.includes("await reconcileRun(action,payload,since,generation)"));
 }
 check().then(()=>console.log("Pruebas de actualización del portal aprobadas")).catch(e=>{console.error(e);process.exitCode=1});
