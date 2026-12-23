@@ -307,6 +307,46 @@ def collect_category(db, run_id, category, url, deadline, previous_sources=(), m
     return data, limitations, used
 
 
+def listing_rank_evidence(rows, category, listing):
+    """Ranking por publicación de Omkar: solo fuente, categoría e ID exactos."""
+    matches = [r for r in rows if isinstance(r, dict) and r.get("source") == "best_sellers"
+               and r.get("site") == "MLC" and r.get("input") == category
+               and r.get("id") == listing and not sponsored(r)
+               and type(r.get("position")) is int and 1 <= r["position"] <= 20]
+    positions = {r["position"] for r in matches}
+    return next(iter(positions)) if len(positions) == 1 else None
+
+
+def listing_ranking_backup(db, run_id, category, deadline, previous_sources=()):
+    """Fuente complementaria; nunca altera el plan de selección ni el seguimiento programado."""
+    kind = "listing_ranking_backup"
+    ref = next((x for x in previous_sources if x["source"] == kind), None)
+    row = (db.execute("SELECT * FROM raw_results WHERE source=%s AND actor_run_id=%s",
+                      (kind, ref["run_id"])).fetchone() if ref else agent.cached(db, category, kind))
+    reused = bool(row)
+    if not row:
+        if deadline and time.monotonic() > deadline - 55:
+            return [], None, "Sin tiempo para ranking complementario"
+        actor, cap, _ = agent.ACTORS[kind]
+        try:
+            agent.verify_pricing(actor)
+            agent.reserve(db, run_id, cap)
+            run, payload = agent.extract(actor, {"bestSellerCategories": [category],
+                "site":"MLC", "maxResults":20, "includeDetails":False}, cap, deadline)
+            cost = run.get("usageTotalUsd")
+            row = agent.save_raw(db, run_id, category, kind, run["id"], payload,
+                agent.parse_date(run.get("finishedAt")) or datetime.now(timezone.utc), cost,
+                scope="ranking por publicación observado")
+            if cost is not None:
+                db.execute("""UPDATE research_runs SET reserved_usd=reserved_usd-%s,
+                    cost_usd=cost_usd+%s WHERE id=%s""", (cap, cost, run_id))
+        except Exception as exc:
+            return [], None, "Ranking complementario: " + type(exc).__name__
+    return row["payload"], {"source": kind, "run_id": row["actor_run_id"],
+                             "captured_at": str(row["captured_at"]),
+                             "acquisition": "reutilizada" if reused else "nueva extracción"}, None
+
+
 def analyze_stored(db, catalog, data):
     reviews = db.execute("SELECT data,raw_id FROM review_events WHERE catalog_id=%s", (catalog,)).fetchall()
     review_data = [dict(x["data"], productId=x["data"].get("productId") or x["data"].get("object_id"))
@@ -422,7 +462,30 @@ def run_category(url=None, run_id=None, deadline=None):
                 finalists = select_finalists(data.get("category_ranking", []), data.get("category_sample", []),
                                              version=selector_version, previous_plan=pinned)
                 selection_plan = (pinned if pinned else [policy.selection_note(e) for e in finalists])
+            # Copiar fuentes de selección para que el respaldo no se atribuya al selector.
+            selection_sources = list(selection_sources)
+            # Enriquecer únicamente publicaciones ya seleccionadas; preservar selección y recuperación.
+            backup_rows = []
+            has_backup = any(x.get("source") == "listing_ranking_backup" for x in previous.get("sources", []))
+            if selector_version == "ranking-ventas-resenas-v3" and (not pinned or has_backup) and any(
+                    e.get("subject_type") == "listing" and not any(
+                        isinstance(r, dict) and (r.get("itemId") or r.get("item_id")) == e.get("subject_id")
+                        and type(r.get("position")) is int and r["position"] > 0
+                        for r in data.get("category_ranking", [])) for e in finalists):
+                backup_rows, backup_ref, backup_issue = listing_ranking_backup(
+                    db, run_id, category, deadline, previous.get("sources", []))
+                if backup_ref:
+                    used.append(backup_ref)
+                if backup_issue:
+                    limitations.append(backup_issue)
             discovery_summary = category_sample_summary(data, used, finalists, selector_version, selection_plan)
+            backup_positions = {e["subject_id"]: position for e in finalists
+                if e.get("subject_type") == "listing"
+                and (position := listing_rank_evidence(backup_rows, category, e["subject_id"])) is not None}
+            if backup_positions:
+                discovery_summary["listing_ranking_backup"] = backup_positions
+                limitations = [x for x in limitations if x != "Ranking oficial no disponible: la fuente no entregó posiciones verificables"]
+                limitations.append("Ranking principal sin posiciones verificables; Omkar confirma posiciones de publicaciones identificadas")
             discovery_summary["selection_sources"] = selection_sources
             if not finalists:
                 limitations.append("Sin catálogos identificados en las fuentes disponibles")
@@ -471,6 +534,11 @@ def run_category(url=None, run_id=None, deadline=None):
                     if rank_row and type(rank_row.get("position")) is int and rank_row["position"] > 0:
                         result["ranking_position"] = rank_row["position"]
                         result["ranking_category"] = rank_row.get("rankingCategoryId") or "no sé"
+                    elif backup_rows:
+                        position = listing_rank_evidence(backup_rows, category, entry["subject_id"])
+                        if position is not None:
+                            result["ranking_position"] = position
+                            result["ranking_category"] = category
                     after_cost = db.execute("SELECT cost_usd FROM research_runs WHERE id=%s", (run_id,)).fetchone()["cost_usd"]
                     results[catalog] = {"analysis": result, "sources": used + review_refs, "cost_usd": float(after_cost - before_cost),
                         "limitations": review_issues}
