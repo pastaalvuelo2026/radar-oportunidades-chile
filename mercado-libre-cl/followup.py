@@ -111,8 +111,12 @@ def baseline_info(row):
         catalogs = list(dict.fromkeys(d.get("finalists") or []))
     elif d.get("kind") == "followup":
         catalogs = list(dict.fromkeys(d.get("catalogs") or []))
+    elif d.get("kind") == "listing":
+        catalogs = ["listing:" + d["subject_id"]]
     else:
         catalogs = [row["catalog_id"]]
+    if any(not isinstance(c, str) or not __import__("re").fullmatch(r"(listing:)?MLC[0-9]+", c) for c in catalogs):
+        raise ValueError("Identidad de seguimiento inválida")
     if not catalogs or len(catalogs) > 5:
         raise ValueError("Investigación sin finalistas válidos")
     return {"baseline_id": str(row["id"]), "catalogs": catalogs,
@@ -220,9 +224,14 @@ def run_followup(baseline_id, deadline=None, dry_run=False):
         run_id = uuid.uuid5(uuid.NAMESPACE_URL, "mercado-libre-cl:followup:" + plan["baseline_id"])
         initial = {"kind": "followup", "parent_run_id": plan["baseline_id"], "catalogs": catalogs,
                    "category": cat if is_category else None, "results": {}, "sources": []}
-        db.execute("""INSERT INTO research_runs(id,catalog_id,url,status,details)
-            VALUES (%s,%s,%s,'pending',%s::jsonb) ON CONFLICT (id) DO NOTHING""",
-            (run_id, baseline["catalog_id"], baseline["url"], json.dumps(initial)))
+        if baseline["catalog_id"] is None and len(catalogs) == 1 and catalogs[0].startswith("listing:"):
+            db.execute("""INSERT INTO research_runs(id,catalog_id,subject_type,subject_id,url,status,details)
+                VALUES (%s,NULL,'listing',%s,%s,'pending',%s::jsonb) ON CONFLICT (id) DO NOTHING""",
+                (run_id, catalogs[0].split(":", 1)[1], baseline["url"], json.dumps(initial)))
+        else:
+            db.execute("""INSERT INTO research_runs(id,catalog_id,url,status,details)
+                VALUES (%s,%s,%s,'pending',%s::jsonb) ON CONFLICT (id) DO NOTHING""",
+                (run_id, baseline["catalog_id"], baseline["url"], json.dumps(initial)))
         current = db.execute("SELECT * FROM research_runs WHERE id=%s", (run_id,)).fetchone()
         if current["status"] == "complete":
             return {"run_id": str(run_id), "technical_status": "complete", "reused": True,
@@ -258,6 +267,42 @@ def run_followup(baseline_id, deadline=None, dry_run=False):
                 old_refs = old_item.get("sources") or parent.get("sources", [])
                 if not old_analysis:
                     limitations.append(catalog_id + ": falta análisis base")
+                    continue
+                if catalog_id.startswith("listing:"):
+                    from selection_audit import listing_analysis
+                    listing = catalog_id.split(":", 1)[1]
+                    sample = next((x for x in cat_data.get("category_sample", []) if x.get("id") == listing), None)
+                    ref = next((x for x in cat_used if x["source"] == "category_sample"), None)
+                    if not is_category:
+                        from listing_agent import find_capture
+                        capture = find_capture(db, listing, cutoff)
+                        if capture:
+                            sample = next((x for x in capture["payload"] if x.get("id") == listing), None)
+                            ref = {"source": "category_sample", "run_id": capture["actor_run_id"],
+                                   "captured_at": str(capture["captured_at"]), "acquisition": "reutilizada"}
+                    if not sample or not ref:
+                        limitations.append(catalog_id + ": falta captura posterior comparable")
+                        continue
+                    ident = __import__("selection_audit").identity(sample)
+                    if not ident or ident["catalog_id"]:
+                        limitations.append(catalog_id + ": identidad cambió; requiere revisión")
+                        continue
+                    result = listing_analysis({**ident, "rows": [sample]}, ref)
+                    result["category"] = cat
+                    old_price, new_price = old_analysis.get("price_median_clp"), result.get("price_median_clp")
+                    delta = (new_price / old_price - 1) * 100 if isinstance(old_price, (int, float)) and old_price > 0 and isinstance(new_price, (int, float)) else None
+                    changes = {"price_change_pct": delta, "sold_before": old_analysis.get("sold_text"),
+                               "sold_after": result.get("sold_text"), "sold_comparable": False,
+                               "sold_listing_after": listing, "new_review_ids": None,
+                               "first_observed_sellers": None, "rank_change": None, "seller_count_change": None,
+                               "trends": None}
+                    comparison = {"date": datetime.now(timezone.utc).isoformat(), "changes": changes,
+                                  "commercial_stage": "No evaluable", "previous_decision": old_analysis.get("decision"),
+                                  "decision_changed": False}
+                    details.setdefault("results", {})[catalog_id] = {"analysis": result, "comparison": comparison,
+                        "sources": [ref], "limitations": ["Reseñas de publicación no verificadas"], "done": True}
+                    db.execute("UPDATE research_runs SET details=%s::jsonb WHERE id=%s", (json.dumps(details, ensure_ascii=False), run_id))
+                    limitations.append(catalog_id + ": reseñas de publicación no verificadas")
                     continue
                 entry = next((x for x in ranking_rows if x.get("productId") == catalog_id), None)
                 override = [dict(entry, rankingCategoryId=cat)] if entry else []
@@ -341,7 +386,9 @@ def run_followup(baseline_id, deadline=None, dry_run=False):
                 for catalog_id, item in results.items():
                     result, comparison = item["analysis"], item["comparison"]
                     change = comparison["changes"]
-                    radar, _ = agent.sheet_rows(catalog_id, "https://www.mercadolibre.cl/p/" + catalog_id,
+                    product_url = ("https://articulo.mercadolibre.cl/MLC-" + catalog_id.split(":", 1)[1][3:]
+                                   if catalog_id.startswith("listing:") else "https://www.mercadolibre.cl/p/" + catalog_id)
+                    radar, _ = agent.sheet_rows(catalog_id, product_url,
                         {}, result, run_id, item["sources"], item["limitations"], 0)
                     radar += [cat or UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN,
                               result.get("momentum_observed", UNKNOWN), "no evaluable",

@@ -1,3 +1,11 @@
+# Validación adicional del Bloque 1
+
+- Se creó una hoja separada de prueba con RADAR y CONTROL. Se escribieron dos veces cuatro fichas generadas por Python desde la muestra real de Collares mediante el conector de Google. La lectura confirmó cuatro filas únicas y un registro de control. Esta prueba usa el conector de Google, no las credenciales Python del backend.
+- Python no pudo abrir una conexión directa a Neon desde el entorno local por permiso de red (OperationalError). La validación SQL aislada previa sigue vigente. No se completó la prueba integral Python-Neon-Sheets.
+- Vercel rechazó configurar variables de preview por rama porque el proyecto no tiene repositorio Git conectado según su API. No se cambiaron variables de producción ni se desplegó una vista previa.
+- Pendiente ejecutar el flujo integral en un entorno de prueba con acceso de red y credenciales autorizadas de Neon y Google Sheets. La rama Neon de prueba tiene expiración automática.
+- 78 pruebas locales aprobadas. Producción permanece en 4978f807f6a7999adefcabfc3cac67e184888af8. Sin llamadas pagadas a Apify o IA.
+
 ## Contexto temporal del asistente — 19 de diciembre de 2026
 
 - Los análisis nuevos guardan el instante exacto utilizado por `analyze` en `analysis_reference_at`. Las fórmulas y listas originales conservan su orden y significado.
@@ -175,3 +183,43 @@ Despliegue final Vercel dpl_273P7hihEWYVw36mbgXYApMnJMhD. Estado READY y endpoin
 - Prueba de lectura del árbol oficial con MLC433036: la URL investigada resuelve a MLC12037, la categoría padre. El enlace no identifica exclusivamente la hoja Squishys. Las muestras pueden contener otras subcategorías.
 - 66 pruebas locales aprobadas, incluyendo dos casos nuevos con fixtures. Sin llamadas pagadas ni cambios en fórmulas, presupuestos o seguimiento del 26 de diciembre.
 - Pendiente recuperar la investigación real desde el portal después del despliegue y verificar selección y publicación en Sheets.
+# Evaluación local del Bloque 1 — ampliación de selección
+
+- Base verificada `4978f807f6a7999adefcabfc3cac67e184888af8`, rama `codex/radar-commercial-intelligence-extension`.
+- Auditoría opcional de selección integrada en el resumen y portal mediante `FEATURE_SELECTION_AUDIT=true`. Por defecto permanece desactivada. No cambia la selección V2.
+- `selection_audit.py` incorpora identidad tipada y una previsualización V3 en memoria. La previsualización no inicia investigaciones ni escribe en Neon.
+- Muestra real de Collares `128957dd-b27f-4a50-a3f3-7005f83bea54`, leída de Neon. Con las columnas de identidad y contador de la muestra y ranking bloqueado, V2 seleccionó dos catálogos y la previsualización V3 cinco identidades, cuatro publicaciones y un catálogo. No son resultados de investigaciones nuevas.
+- 72 pruebas locales aprobadas y sintaxis JavaScript verificada. En Windows fue necesario usar `tzdata`, ya disponible en las dependencias locales. Sin llamadas pagadas.
+- Pendiente del Bloque 1: conectar la identidad de publicación al motor de investigación, recuperación, caché, portal, Sheets y seguimiento. La previsualización aún no habilita análisis por publicación en producción. Los identificadores de catálogo obligatorios y las consultas actuales necesitan un diseño de persistencia compatible antes de activar V3.
+- Propuesta de persistencia: conservar las cuatro tablas y agregar campos tipados de identidad donde sea necesario. Evaluar nulabilidad de `catalog_id`, claves de reseñas por alcance e índices separados. Validar compatibilidad con el código anterior en una base aislada antes de cualquier migración autorizada. No reutilizar un ID de publicación como catálogo.
+- Reversión de la auditoría mediante la bandera o reversión del código. No se modificaron datos, configuración, despliegues ni el seguimiento programado.
+# Continuación del Bloque 1 — integración local
+
+- `FEATURE_LISTING_ANALYSIS=true` habilita V3 para investigaciones nuevas de categoría y fichas parciales de publicación basadas en la muestra. Desactivada por defecto. Los planes anteriores permanecen fijados.
+- Las fichas distinguen `listing:MLC...` de catálogos. El portal y Sheets usan esa clave para evitar colisiones. Las reseñas de publicación siguen sin verificar y su momentum queda no evaluable.
+- El enlace directo reutiliza exclusivamente una muestra de categoría vigente con ID exacto. Si falta, informa el bloqueo. No hay actor de reseñas por publicación validado.
+- Se agregó recuperación por ID y seguimiento parcial desde una muestra posterior comparable, cuando exista. Las comparaciones de publicaciones conservan alcance y no estiman ventas mensuales.
+- La migración propuesta `migrations/001_listing_subject.sql` permite investigaciones directas sin catálogo. No se ejecutó. Requiere validación en una rama Neon aislada y autorización antes de producción. El flujo de categoría guarda sus fichas en el JSON de la investigación existente.
+- Pendiente verificar la migración, integración real con Neon/Sheets y seguimiento con una captura posterior. No se realizaron llamadas pagadas. Mantener ambas banderas desactivadas hasta completar esas verificaciones.
+- Reversión mediante desactivación de `FEATURE_LISTING_ANALYSIS` y `FEATURE_SELECTION_AUDIT`. Si se aplica la migración posteriormente, conservar las columnas y datos para mantener trazabilidad.
+
+# Pruebas del Bloque 1 en Neon aislado
+
+- Comprobación adicional con Google Sheets simulado mediante un servicio local de pruebas. Dos publicaciones con la misma clave conservaron una fila en RADAR y CONTROL, usando `RAW`. Batería actualizada a 78 pruebas aprobadas. La integración real de Google Sheets sigue pendiente.
+
+- Se creó `test-radar-pr12-20261222` desde `main` en el proyecto `mercado-libre-cl`. La migración se aplicó únicamente a esa rama de prueba.
+- Se verificaron inserciones de catálogo y publicación y el rechazo de identidad inválida mediante transacciones con reversión de fixtures. La rama conservó 44 investigaciones y cero filas de prueba persistidas.
+- Se ejecutó la consulta de proyección del portal sobre un fixture transitorio en Neon. Correcta. El fixture fue revertido.
+- Con las columnas de la muestra real de Collares, V2 seleccionó 2 catálogos y V3 4 publicaciones y 1 catálogo. Las fichas de publicación mantuvieron momentum no evaluable.
+- 77 pruebas locales aprobadas, compilación Python y sintaxis JavaScript correctas. No se ejecutaron actores ni llamadas pagadas de IA.
+- La rama Neon de prueba tiene expiración automática. Se intentó configurar suspensión a 60 segundos y el plan rechazó ese ajuste; se creó con la configuración permitida.
+- Pendientes: prueba del flujo Python completo contra Neon aislado y Google Sheets de prueba, recuperación y seguimiento con una captura posterior real. No se escribió en Sheets de producción.
+- Vercel producción seguía en `4978f807f6a7999adefcabfc3cac67e184888af8` en el momento de la verificación. No se fusionó ni desplegó el PR.
+
+
+## Publicación por fases del PR 12
+
+- Primera fase con FEATURE_LISTING_ANALYSIS y FEATURE_SELECTION_AUDIT desactivadas por defecto. Se conserva el enrutamiento anterior con las funciones apagadas. No se aplica la migración en esta fase.
+- Preview aislada de validación con Python y Neon probó la ficha parcial, el mismo ID al repetir, la consulta de detalle y la planificación de seguimiento con reversión. La publicación en Sheets estuvo simulada. La rama temporal de Neon expiró.
+- La integración de producción con Sheets se reutiliza sin reconfigurar credenciales. Quedan pendientes la activación de publicaciones, su escritura real desde Python y la comparación histórica del 26 de diciembre.
+- Reversión de la primera fase mediante el despliegue anterior de mercado-libre-cl, commit 4978f807. Sin nuevas consultas pagadas.

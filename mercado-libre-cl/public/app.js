@@ -53,7 +53,7 @@ async function refresh() {
   $("ai-status").textContent=s.ai_configured?"IA configurada. El modelo se verifica al consultar.": "Chat deshabilitado. "+fmt(s.ai_reason);
   $("send").disabled=!s.ai_configured;$("verify").disabled=!s.ai_configured;
   filters(); renderRadar();
-  $("chat-products").replaceChildren(...products.map(p=>{const o=el("option",fmt(p.title)+" · "+p.catalog);o.value=p.catalog;return o}));
+  $("chat-products").replaceChildren(...products.map(p=>{const key=p.subject_key || p.catalog;const o=el("option",fmt(p.title)+" · "+key);o.value=key;return o}));
 }
 $("login-form").addEventListener("submit",async e=>{
   e.preventDefault();$("login-message").textContent="";try {await api("login",{password:$("password").value});$("password").value="";await enter()} catch(err){$("login-message").textContent=err.message}
@@ -86,7 +86,7 @@ function renderRadar() {
   for(const p of rows) {
     const tr=el("tr"), first=el("td"), product=el("div",null,"product");
     if(p.image){const img=el("img");img.src=p.image;img.alt="";img.referrerPolicy="no-referrer";product.append(img)}
-    const b=el("button",fmt(p.title),"link-button");b.addEventListener("click",()=>showDetail(p.catalog));product.append(b);first.append(product);tr.append(first);
+    const b=el("button",fmt(p.title),"link-button");b.addEventListener("click",()=>showDetail(p.subject_key || p.catalog));product.append(b);first.append(product);tr.append(first);
     for(const val of [money(p.price_median_clp),fmt(p.ranking_position),fmt(Array.isArray(p.counts_cl_30d)?p.counts_cl_30d[0]:null),
       fmt(p.momentum)+" · "+fmt(p.momentum_status)]) tr.append(el("td",val));
     const sig=el("td");sig.append(lights(p.signals));tr.append(sig,el("td",fmt(p.confidence)),el("td",fmt(p.decision)));body.append(tr);
@@ -106,7 +106,7 @@ async function showDetail(catalog) {
     const box=$("detail");box.hidden=false;box.replaceChildren();
     const hero=el("div",null,"hero");
     if(p.image){const img=el("img");img.src=p.image;img.alt="";img.referrerPolicy="no-referrer";hero.append(img)}
-    const head=el("div");head.append(el("h2",fmt(p.title)),el("p",p.catalog+" · "+date(p.date)),safeLink("Ver producto",p.url));hero.append(head);box.append(hero,lights(p.signals));
+    const head=el("div");head.append(el("h2",fmt(p.title)),el("p",p.subject_key || p.catalog),safeLink("Ver producto",p.url));hero.append(head);box.append(hero,lights(p.signals));
     const grid=el("div",null,"grid");
     grid.append(panel("Demanda",[["Momentum observado",p.momentum_observed],["Momentum validado",p.momentum_validated],["Vendidos visibles (no mensuales)",p.sold_text],["Alcance",p.sold_scope],["Fuente vendidos",p.sold_source],["Cobertura",p.coverage]]));
     const m=typeof p.market_context==="object"?p.market_context:{};
@@ -165,7 +165,18 @@ function categorySample(summary) {
     const row=el("li",fmt(x.title)+" · "+fmt(x.sold_text)+(x.finalist?" · finalista":" · fuera de los finalistas"));
     row.append(document.createTextNode(" · posición de listado: "+fmt(x.listing_position)));list.append(row);
   }
-  box.append(list);return box;
+    box.append(list);
+    if(summary.selection_audit && Array.isArray(summary.selection_audit.rows)) {
+      const details=el("details"), entries=el("ul");
+      details.append(el("summary","Detalle de selección"));
+      for(const row of summary.selection_audit.rows) {
+        const id=row.identity || {};
+        entries.append(el("li",fmt(row.title)+" · "+fmt(id.listing_id)+" · "+
+          (row.selected?"Catálogo seleccionado":"Fuera de selección")+" · "+fmt(row.reason)));
+      }
+      details.append(entries);box.append(details);
+    }
+    return box;
 }
 async function loadHistory() {
   const r=await api("history"), box=$("runs");box.replaceChildren();

@@ -1,5 +1,6 @@
 """Descubrimiento por categoría sobre el motor de productos existente."""
 import json
+import os
 import hashlib
 import re
 import time
@@ -215,7 +216,7 @@ def category_sample_summary(data, used, finalists, version=policy.CURRENT, selec
     ordered = sorted((x for x in rows.values() if quantity(x) is not None),
                      key=lambda x: (-quantity(x), str(x["id"])))
     chosen = {x["catalog"] for x in finalists}
-    return {"scope": "muestra de categoría, no ranking oficial ni ventas mensuales",
+    summary = {"scope": "muestra de categoría, no ranking oficial ni ventas mensuales",
             "publications_observed": len(rows),
             "with_visible_sales": sum(visible_sales(x) != UNKNOWN for x in rows.values()),
             "source": next((x for x in used if x["source"] == "category_sample"), {}),
@@ -226,8 +227,15 @@ def category_sample_summary(data, used, finalists, version=policy.CURRENT, selec
                 for x in data.get("category_ranking", [])),
             "highest_reported_counters": [{"title": x.get("title"), "catalog": catalog_id(x),
                 "listing": x["id"], "sold_text": visible_sales(x),
-                "listing_position": x.get("position"), "finalist": catalog_id(x) in chosen}
+                "listing_position": x.get("position"), "finalist": catalog_id(x) in chosen or ("listing:" + str(x["id"])) in chosen}
                 for x in ordered[:10]]}
+    if os.getenv("FEATURE_SELECTION_AUDIT", "false").lower() == "true":
+        from selection_audit import audit
+        try:
+            summary["selection_audit"] = audit(data.get("category_sample", []), finalists, version)
+        except (TypeError, ValueError, KeyError):
+            summary["selection_audit_limit"] = "Auditoría no disponible"
+    return summary
 
 
 def ranking_for(entry, category):
@@ -359,6 +367,9 @@ def run_category(url=None, run_id=None, deadline=None):
         if run_id:
             run_id = uuid.UUID(str(run_id))
             row = db.execute("SELECT * FROM research_runs WHERE id=%s", (run_id,)).fetchone()
+            if row and row["details"].get("kind") == "listing":
+                from listing_agent import resume_listing
+                return resume_listing(db, row)
             if not row or row["details"].get("kind") != "category":
                 raise ValueError("Investigación de categoría inexistente")
             url, category = row["url"], row["catalog_id"]
@@ -385,9 +396,11 @@ def run_category(url=None, run_id=None, deadline=None):
             if policy.should_resume(prior):
                 return run_category(run_id=prior["id"], deadline=deadline)
             run_id = uuid.uuid4()
+            selector = ("ranking-ventas-resenas-v3" if os.getenv("FEATURE_LISTING_ANALYSIS", "false").lower() == "true"
+                        else policy.CURRENT)
             db.execute("""INSERT INTO research_runs(id,catalog_id,url,status,details)
                 VALUES (%s,%s,%s,'running',%s::jsonb)""",
-                       (run_id, category, url, json.dumps({"kind": "category", "selector_version": policy.CURRENT, "lease_until":
+                       (run_id, category, url, json.dumps({"kind": "category", "selector_version": selector, "lease_until":
                   datetime.fromtimestamp(datetime.now(timezone.utc).timestamp() + 300, timezone.utc).isoformat()})))
         previous = db.execute("SELECT details FROM research_runs WHERE id=%s", (run_id,)).fetchone()["details"]
         try:
@@ -399,9 +412,14 @@ def run_category(url=None, run_id=None, deadline=None):
             selector_version = previous.get("selector_version") or policy.LEGACY
             pinned = previous.get("selection_plan") or [{"catalog": c} for c in previous.get("finalists", [])]
             selection_sources = (previous.get("selection_sources") or previous.get("sources", [])) if pinned else used
-            finalists = select_finalists(data.get("category_ranking", []), data.get("category_sample", []),
-                                         version=selector_version, previous_plan=pinned)
-            selection_plan = (pinned if pinned else [policy.selection_note(e) for e in finalists])
+            if selector_version == "ranking-ventas-resenas-v3":
+                from selection_audit import category_entries, selection_note
+                finalists = category_entries(data.get("category_ranking", []), data.get("category_sample", []), pinned or None)
+                selection_plan = pinned or [selection_note(e) for e in finalists]
+            else:
+                finalists = select_finalists(data.get("category_ranking", []), data.get("category_sample", []),
+                                             version=selector_version, previous_plan=pinned)
+                selection_plan = (pinned if pinned else [policy.selection_note(e) for e in finalists])
             discovery_summary = category_sample_summary(data, used, finalists, selector_version, selection_plan)
             discovery_summary["selection_sources"] = selection_sources
             if not finalists:
@@ -421,7 +439,20 @@ def run_category(url=None, run_id=None, deadline=None):
                        (json.dumps(checkpoint, ensure_ascii=False), run_id))
             for entry in finalists:
                 catalog = entry["catalog"]
+                if catalog in results and entry.get("subject_type") == "listing":
+                    continue
                 if catalog in results and not results[catalog].get("limitations"):
+                    continue
+                if selector_version == "ranking-ventas-resenas-v3" and entry["subject_type"] == "listing":
+                    from selection_audit import listing_analysis
+                    try:
+                        result = listing_analysis(entry, next((x for x in used if x["source"] == "category_sample"), {}))
+                    except ValueError:
+                        limitations.append("Publicación sin captura original: " + entry["subject_id"])
+                        continue
+                    result["category"] = category
+                    results[catalog] = {"analysis": result, "sources": used, "cost_usd": 0,
+                        "limitations": ["Ficha basada en muestra; reseñas de publicación no verificadas"]}
                     continue
                 done = sum(1 for item in results.values() if not item.get("limitations"))
                 agent.mark_progress(db, run_id, "finalists", done, len(finalists))
@@ -488,7 +519,10 @@ def run_category(url=None, run_id=None, deadline=None):
             agent.mark_progress(db, run_id, "sheets",
                                 sum(1 for item in results.values() if not item.get("limitations")), len(finalists))
             for catalog, item in results.items():
-                radar, _ = agent.sheet_rows(catalog, "https://www.mercadolibre.cl/p/" + catalog,
+                is_listing = item["analysis"].get("subject_type") == "listing"
+                product_url = ("https://articulo.mercadolibre.cl/MLC-" + item["analysis"]["subject_id"][3:]
+                               if is_listing else "https://www.mercadolibre.cl/p/" + catalog)
+                radar, _ = agent.sheet_rows(catalog, product_url,
                     {}, item["analysis"], run_id, item["sources"], item["limitations"], 0)
                 radar += [category, item["analysis"].get("search_position") or "no sé",
                           item["analysis"].get("full_observed", "no sé"),

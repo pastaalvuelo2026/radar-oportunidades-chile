@@ -15,6 +15,7 @@ import ai_assistant as ai
 import portal_data as data
 import portal_security as security
 import category_lookup
+import listing_agent
 from category_agent import is_category_url, run_category, category_input
 
 
@@ -28,7 +29,7 @@ def validated_url(value):
         raise ValueError("Utiliza un enlace HTTPS de Mercado Libre Chile")
     if is_category_url(value):
         category_input(value)
-    else:
+    elif os.getenv("FEATURE_LISTING_ANALYSIS", "false").lower() != "true" or not listing_agent.listing_from_url(value):
         agent.catalog_from_url(value)
     return value
 
@@ -130,7 +131,7 @@ class handler(BaseHTTPRequestHandler):
                 if not isinstance(question, str) or not 1 <= len(question.strip()) <= 2000:
                     raise ValueError("Pregunta inválida")
                 if not isinstance(catalogs, list) or len(catalogs) > 5 or any(
-                    not isinstance(c, str) or not re.fullmatch(r"MLC[0-9]{1,15}", c) for c in catalogs):
+                    not isinstance(c, str) or not re.fullmatch(r"(listing:)?MLC[0-9]{1,15}", c) for c in catalogs):
                     raise ValueError("Selección inválida")
                 if not isinstance(history, list) or len(history) > 8 or any(
                     not isinstance(h, dict) or h.get("role") not in ("user", "assistant")
@@ -148,15 +149,28 @@ class handler(BaseHTTPRequestHandler):
                     row = data.run_info(db, p.get("run_id"))
                 url = validated_url(row["url"])
                 deadline = time.monotonic() + 260
-                result = (run_category(run_id=row["id"], deadline=deadline) if row["kind"] == "category"
-                          else agent.run_research(url, deadline=deadline, resume_id=row["id"]))
+                if row["kind"] == "listing":
+                    if os.getenv("FEATURE_LISTING_ANALYSIS", "false").lower() != "true":
+                        raise ValueError("Publicaciones desactivadas")
+                    with agent.connect() as db:
+                        saved = db.execute("SELECT * FROM research_runs WHERE id=%s", (row["id"],)).fetchone()
+                        result = listing_agent.resume_listing(db, saved)
+                elif row["kind"] == "category":
+                    result = run_category(run_id=row["id"], deadline=deadline)
+                else:
+                    result = agent.run_research(url, deadline=deadline, resume_id=row["id"])
                 return self.reply(200, compact(result))
             if action == "run":
                 url = validated_url(p.get("url"))
                 if not all(os.getenv(k) for k in ("DATABASE_URL", "APIFY_TOKEN", "GOOGLE_CREDENTIALS_JSON")):
                     return self.reply(503, {"error": "Faltan credenciales del motor en Vercel"})
                 deadline = time.monotonic() + 260
-                result = run_category(url, deadline=deadline) if is_category_url(url) else agent.run_research(url, deadline=deadline)
+                if is_category_url(url):
+                    result = run_category(url, deadline=deadline)
+                elif os.getenv("FEATURE_LISTING_ANALYSIS", "false").lower() == "true" and listing_agent.listing_from_url(url):
+                    result = listing_agent.run_listing(url)
+                else:
+                    result = agent.run_research(url, deadline=deadline)
                 return self.reply(200, compact(result))
             return self.reply(404, {"error": "Acción desconocida"})
         except (ValueError, TypeError, KeyError):

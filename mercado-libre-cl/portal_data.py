@@ -44,19 +44,29 @@ def image_url(value):
 def project(row):
     a = row.get("analysis") or {}
     result = {k: a.get(k, UNKNOWN) for k in FIELDS}
+    if a.get("subject_type") == "listing" and row["catalog"] == "listing:" + str(a.get("subject_id")):
+        listing = a["subject_id"]
+        if not __import__("re").fullmatch(r"MLC[0-9]{1,15}", listing):
+            raise ValueError("publicación inválida")
+        result.update(catalog=None, subject_key=row["catalog"], subject_type="listing", listing_id=listing,
+                      run_id=str(row["id"]), date=str(row.get("finished_at") or row["started_at"]),
+                      url="https://articulo.mercadolibre.cl/MLC-" + listing[3:], kind=row.get("kind"),
+                      sources=row.get("sources") or [], temporal=temporal_context(a, row.get("sources") or ()))
+        return result
     result.update(catalog=row["catalog"], run_id=str(row["id"]), date=str(row.get("finished_at") or row["started_at"]),
                   url="https://www.mercadolibre.cl/p/" + row["catalog"], kind=row.get("kind") or "producto",
                   sources=[{"source": s.get("source"), "run_id": s.get("run_id") or s.get("actor_run_id"),
                             "captured_at": s.get("captured_at"), "acquisition": s.get("acquisition", UNKNOWN),
                             "origin_freshness": "no verificada"}
                            for s in (row.get("sources") or []) if isinstance(s, dict)])
+    result["subject_key"] = row["catalog"]
     result["temporal"] = temporal_context(a, row.get("sources") or ())
     return result
 
 
 def radar(db):
     rows = db.execute(RESULTS + """, chosen AS (
-        SELECT DISTINCT ON (catalog) * FROM items WHERE catalog ~ '^MLC[0-9]+$'
+        SELECT DISTINCT ON (catalog) * FROM items WHERE catalog ~ '^(listing:)?MLC[0-9]+$'
         ORDER BY catalog, finished_at DESC NULLS LAST
     ) SELECT c.*, s.image FROM chosen c LEFT JOIN LATERAL (
         SELECT data->>'image' AS image FROM listing_snapshots
@@ -67,13 +77,18 @@ def radar(db):
 
 
 def detail(db, catalog):
-    if not isinstance(catalog, str) or not __import__("re").fullmatch(r"MLC[0-9]{1,15}", catalog):
+    if not isinstance(catalog, str) or not __import__("re").fullmatch(r"(listing:)?MLC[0-9]{1,15}", catalog):
         raise ValueError("catalog")
     rows = db.execute(RESULTS + """SELECT * FROM items WHERE catalog=%s
         ORDER BY finished_at DESC NULLS LAST LIMIT 12""", (catalog,)).fetchall()
     if not rows:
         raise ValueError("catalog_not_found")
     current = project(rows[0])
+    if current.get("subject_type") == "listing":
+        current["history"] = [{"run_id": str(r["id"]), "date": str(r.get("finished_at") or r["started_at"])} for r in rows]
+        current["next_followup"] = "no sé"
+        current["market_context"] = "no sé"
+        return current
     snap = db.execute("""SELECT data FROM listing_snapshots WHERE catalog_id=%s
         AND scope='publicación' ORDER BY captured_at DESC LIMIT 20""", (catalog,)).fetchall()
     current["image"] = next((url for r in snap for url in
@@ -165,8 +180,8 @@ def run_info(db, ident):
          coalesce((details->>'lease_until')::timestamptz,started_at+interval '300 seconds') < now())) AS recoverable
         FROM research_runs
         WHERE id=%s AND url ~ '^https://(www[.]|listado[.]|articulo[.])?mercadolibre[.]cl/'""", (ident,)).fetchone()
-    if not row or row["kind"] not in (None, "category") or not row["recoverable"]:
-        raise ValueError("Solo se recuperan investigaciones parciales de producto o categoría")
+    if not row or row["kind"] not in (None, "category", "listing") or not row["recoverable"]:
+        raise ValueError("Solo se recuperan investigaciones parciales de producto, publicación o categoría")
     return row
 
 
@@ -176,9 +191,10 @@ def chat_context(db, catalogs, question=""):
     else:
         import re
         candidates = sorted(radar(db), key=lambda x: x["date"], reverse=True)
+        candidates = [dict(x, subject_key=x.get("subject_key") or x.get("catalog")) for x in candidates]
         # Prioriza coincidencias explícitas sin consultar fuentes externas.
         q = question.casefold()
-        matches = [x for x in candidates if x["catalog"].casefold() in q]
+        matches = [x for x in candidates if x["subject_key"].casefold() in q]
         if not matches:
             matches = [x for x in candidates if isinstance(x.get("title"), str)
                        and len(x["title"].strip()) >= 5 and x["title"].casefold() in q]
@@ -190,9 +206,9 @@ def chat_context(db, catalogs, question=""):
             scored = [(len(words & set(re.findall(r"[a-záéíóúñ0-9]{4,}", str(x.get("title", "")).casefold()))), x)
                       for x in candidates]
             matches = [x for score, x in sorted(scored, key=lambda v: -v[0]) if score > 0]
-        ids = {x["catalog"] for x in matches}
-        selected = (matches + [x for x in candidates if x["catalog"] not in ids])[:12]
-        selected = [detail(db, x["catalog"]) if x["catalog"] in ids and i < 5 else x
+        ids = {x["subject_key"] for x in matches}
+        selected = (matches + [x for x in candidates if x["subject_key"] not in ids])[:12]
+        selected = [detail(db, x["subject_key"]) if x["subject_key"] in ids and i < 5 else x
                     for i, x in enumerate(selected)]
     result = []
     for item in selected:
@@ -206,7 +222,7 @@ def chat_context(db, catalogs, question=""):
         if catalogs:
             from analysis_product import parse_date
             ref = parse_date((item.get("temporal") or {}).get("analysis_reference_at"))
-            if ref:
+            if ref and item.get("catalog"):
                 reviews = db.execute("""SELECT published_at,captured_at,source,data->>'text' AS text FROM review_events
                     WHERE catalog_id=%s AND author_country IN ('CL','Chile','chile','cl')
                       AND published_at <= %s AND captured_at <= %s
