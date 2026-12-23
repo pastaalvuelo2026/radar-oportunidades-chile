@@ -102,3 +102,23 @@ class ListingReviewsTests(unittest.TestCase):
         self.assertEqual(params["maxItems"], 330)
         with self.assertRaises(ValueError):
             lr.review_params("MLCU123", NOW)
+
+    def test_listing_pipeline_attaches_evidence_without_catalog(self):
+        import listing_agent
+        db = MagicMock()
+        capture = {"payload": [{"id": LISTING, "title": "Fixture", "price": 1000, "currency": "CLP"}],
+                   "actor_run_id": "fixture", "captured_at": NOW}
+        def enriched(_db, _run, _listing, result, _deadline):
+            return lr.apply_capture(result, LISTING, raw([review(1)]), "reutilizada", NOW), [
+                {"source": lr.SOURCE, "run_id": "fixture-run"}], []
+        with patch.dict(os.environ, {"FEATURE_LISTING_REVIEWS": "true"}), \
+             patch("listing_reviews.enrich", side_effect=enriched), \
+             patch("listing_agent.resume_listing", return_value={"technical_status": "complete"}):
+            listing_agent.finish_listing(db, "fixture", "https://articulo.mercadolibre.cl/MLC-1483561375",
+                                         LISTING, capture, None)
+        import json
+        updates = [c for c in db.execute.call_args_list if "UPDATE research_runs" in c.args[0]]
+        details = json.loads(updates[0].args[1][0])
+        analysis = details["results"]["listing:" + LISTING]["analysis"]
+        self.assertIsNone(analysis["catalog"])
+        self.assertEqual(analysis["listing_review_evidence"]["accepted_unique"], 1)
