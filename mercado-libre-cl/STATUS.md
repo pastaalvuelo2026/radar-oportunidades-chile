@@ -223,3 +223,11 @@ Despliegue final Vercel dpl_273P7hihEWYVw36mbgXYApMnJMhD. Estado READY y endpoin
 - Preview aislada de validación con Python y Neon probó la ficha parcial, el mismo ID al repetir, la consulta de detalle y la planificación de seguimiento con reversión. La publicación en Sheets estuvo simulada. La rama temporal de Neon expiró.
 - La integración de producción con Sheets se reutiliza sin reconfigurar credenciales. Quedan pendientes la activación de publicaciones, su escritura real desde Python y la comparación histórica del 26 de diciembre.
 - Reversión de la primera fase mediante el despliegue anterior de mercado-libre-cl, commit 4978f807. Sin nuevas consultas pagadas.
+
+## Activación por fases de identidad de publicación
+
+- Auditoría habilitada en mercado-libre-cl, despliegue dpl_GKyv4yPBtpJyF5n6TtYgjtv6Ez9w. Portal y sesión HTTP 200, radar privado HTTP 401 sin sesión. La primera fase pasó 81 pruebas.
+- Migración 001_listing_subject.sql autorizada y aplicada en main de Neon dentro de una transacción. Se conservaron las 44 investigaciones previas con catálogo. Siguen las cuatro tablas.
+- Se incluye la identidad de publicación en Historial y en el detalle de selección. La consulta de Historial se verificó en Neon con 26 registros visibles. Sintaxis de app.js verificada.
+- La selección V3 se controla mediante FEATURE_LISTING_ANALYSIS. Desactivar esa variable y redesplegar detiene la selección nueva, manteniendo el esquema y los planes guardados. FEATURE_SELECTION_AUDIT controla el detalle.
+- La publicación MLC2843366478 no aparecía en las muestras de categoría guardadas al comprobarla. El flujo directo requiere una muestra vigente sin catálogo. Prueba integral de una nueva categoría en producción, escritura de las nuevas fichas en Sheets y seguimiento posterior pendientes. No se alteró el calendario del 26 de diciembre.
