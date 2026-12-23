@@ -393,11 +393,13 @@ def run_category(url=None, run_id=None, deadline=None):
                 AND details->>'kind'='category'
                 AND started_at > now()-interval '24 hours' ORDER BY started_at DESC LIMIT 1""",
                 (category,)).fetchone()
-            if policy.should_resume(prior):
-                return run_category(run_id=prior["id"], deadline=deadline)
-            run_id = uuid.uuid4()
             selector = ("ranking-ventas-resenas-v3" if os.getenv("FEATURE_LISTING_ANALYSIS", "false").lower() == "true"
                         else policy.CURRENT)
+            # Una ejecución activa conserva su plan. Un método nuevo inicia su propia investigación.
+            if policy.should_resume(prior) and (prior["status"] == "running" or
+                    (prior["selector_version"] or policy.LEGACY) == selector):
+                return run_category(run_id=prior["id"], deadline=deadline)
+            run_id = uuid.uuid4()
             db.execute("""INSERT INTO research_runs(id,catalog_id,url,status,details)
                 VALUES (%s,%s,%s,'running',%s::jsonb)""",
                        (run_id, category, url, json.dumps({"kind": "category", "selector_version": selector, "lease_until":
