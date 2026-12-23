@@ -23,6 +23,7 @@ ACTORS = {
     "seller": ("gangary/mercado-libre-seller-scraper", .25, 24),
     "category_ranking": ("gangary/mercado-libre-best-sellers-scraper", .20, 24),
     "category_sample": ("omkar-cloud/mercado-libre-scraper", .25, 24),
+    "listing_ranking_backup": ("omkar-cloud/mercado-libre-scraper", .20, 24),
     "market_search": ("omkar-cloud/mercado-libre-scraper", .25, 24),
     "market_details": ("omkar-cloud/mercado-libre-scraper", .75, 24),
     "concept_trends": ("apify/google-trends-scraper", .20, 168),
