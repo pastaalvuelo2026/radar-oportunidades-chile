@@ -231,3 +231,13 @@ Despliegue final Vercel dpl_273P7hihEWYVw36mbgXYApMnJMhD. Estado READY y endpoin
 - Se incluye la identidad de publicación en Historial y en el detalle de selección. La consulta de Historial se verificó en Neon con 26 registros visibles. Sintaxis de app.js verificada.
 - La selección V3 se controla mediante FEATURE_LISTING_ANALYSIS. Desactivar esa variable y redesplegar detiene la selección nueva, manteniendo el esquema y los planes guardados. FEATURE_SELECTION_AUDIT controla el detalle.
 - La publicación MLC2843366478 no aparecía en las muestras de categoría guardadas al comprobarla. El flujo directo requiere una muestra vigente sin catálogo. Prueba integral de una nueva categoría en producción, escritura de las nuevas fichas en Sheets y seguimiento posterior pendientes. No se alteró el calendario del 26 de diciembre.
+
+
+## Pruebas de identidad y reseñas de publicaciones — 22-12-2026 Chile
+
+- Investigación Collares be44e538-e64a-4718-a40a-fa217cc74350. Se realizaron pruebas independientes con tope USD 0,10 por ejecución, sin modificar capturas históricas ni incorporar datos al motor.
+- Juanoox, publicación MLC1483561375, ejecución VXyVtU6vvl2aXY8ne, 10 reseñas, costo final USD 0,006. Las diez informan autor CL, ID y fecha. La muestra tiene límite 10 y no demuestra cobertura completa.
+- Omkar, misma publicación, ejecución rpBAj64MzbrXWrxeM, costo USD 0,00275. La respuesta incluye valoración 4,8, reviews_count 54, reviews_with_comments 26 y product_id nulo. seller_sales corresponde al vendedor.
+- Juanoox, producto de usuario MLCU5169663077, ejecución 1XnW0HfdoZvOKCURZ, 9 reseñas, costo USD 0,0055. Informan autor CL, ID y fecha. Falta verificar cobertura y alcance compartido entre publicaciones.
+- Costo final confirmado USD 0,01425. La respuesta y logs originales permanecen en Apify, no se han importado en Neon.
+- Pendiente diseñar persistencia por sujeto para raw_results y review_events, que exigen catalog_id, deduplicación por ámbito, pruebas y despliegue. No declarar completas las ventanas históricas ni la implementación.
