@@ -5,6 +5,8 @@ import re
 LEGACY = "ranking-resenas-v1"
 CURRENT = "ranking-ventas-resenas-v2"
 SALES_SLOTS = 3
+EVIDENCE_VERSION = "ranking-ventas-resenas-v4"
+MIN_VISIBLE_COUNTER = 10  # criterio provisional de descubrimiento, no ventas recientes
 
 
 def positive_counter(value):
@@ -94,3 +96,37 @@ def should_resume(prior):
     if not prior:
         return False
     return prior["status"] in ("running", "partial")
+
+
+def eligibility(entry):
+    """Señal mínima de descubrimiento, no validación de oportunidad."""
+    rank = entry.get("ranking_position")
+    if type(rank) is int and rank > 0:
+        return "ranking oficial observado"
+    sales = entry.get("sales_evidence") or {}
+    if (positive_counter(sales.get("counter")) or 0) >= MIN_VISIBLE_COUNTER:
+        return "contador acumulado observado en la muestra"
+    if (positive_counter(entry.get("reviews_count")) or 0) >= 1:
+        return "reseñas/valoraciones observadas"
+    return None
+
+
+def select_evidence(entries, priority, limit):
+    eligible = [e for e in entries if eligibility(e)]
+    ranked = sorted((e for e in eligible if eligibility(e) == "ranking oficial observado"), key=priority)
+    chosen = ranked[:limit]
+    remaining = [e for e in eligible if e not in chosen]
+    sales = sorted((e for e in remaining if eligibility(e) == "contador acumulado observado en la muestra"),
+                   key=lambda e: (-e["sales_evidence"]["counter"], priority(e)))
+    chosen += sales[:min(SALES_SLOTS, limit - len(chosen))]
+    for e in sorted((e for e in eligible if e not in chosen),
+                    key=lambda e: (not bool(positive_counter(e.get("reviews_count"))),
+                                   -(positive_counter(e.get("reviews_count")) or 0),
+                                   -(positive_counter((e.get("sales_evidence") or {}).get("counter")) or 0),
+                                   priority(e))):
+        if len(chosen) >= limit:
+            break
+        chosen.append(e)
+    for e in chosen:
+        e["selection_reason"] = eligibility(e)
+    return chosen

@@ -229,7 +229,7 @@ def category_sample_summary(data, used, finalists, version=policy.CURRENT, selec
                 "listing": x["id"], "sold_text": visible_sales(x),
                 "listing_position": x.get("position"), "finalist": catalog_id(x) in chosen or ("listing:" + str(x["id"])) in chosen}
                 for x in ordered[:10]]}
-    if os.getenv("FEATURE_SELECTION_AUDIT", "false").lower() == "true":
+    if version == policy.EVIDENCE_VERSION or os.getenv("FEATURE_SELECTION_AUDIT", "false").lower() == "true":
         from selection_audit import audit
         try:
             summary["selection_audit"] = audit(data.get("category_sample", []), finalists, version)
@@ -433,7 +433,8 @@ def run_category(url=None, run_id=None, deadline=None):
                 AND details->>'kind'='category'
                 AND started_at > now()-interval '24 hours' ORDER BY started_at DESC LIMIT 1""",
                 (category,)).fetchone()
-            selector = ("ranking-ventas-resenas-v3" if os.getenv("FEATURE_LISTING_ANALYSIS", "false").lower() == "true"
+            selector = ((policy.EVIDENCE_VERSION if os.getenv("FEATURE_EVIDENCE_SELECTOR", "true").lower() == "true"
+                         else "ranking-ventas-resenas-v3") if os.getenv("FEATURE_LISTING_ANALYSIS", "false").lower() == "true"
                         else policy.CURRENT)
             # Una ejecución activa conserva su plan. Un método nuevo inicia su propia investigación.
             if policy.should_resume(prior) and (prior["status"] == "running" or
@@ -454,9 +455,10 @@ def run_category(url=None, run_id=None, deadline=None):
             selector_version = previous.get("selector_version") or policy.LEGACY
             pinned = previous.get("selection_plan") or [{"catalog": c} for c in previous.get("finalists", [])]
             selection_sources = (previous.get("selection_sources") or previous.get("sources", [])) if pinned else used
-            if selector_version == "ranking-ventas-resenas-v3":
+            if selector_version in ("ranking-ventas-resenas-v3", policy.EVIDENCE_VERSION):
                 from selection_audit import category_entries, selection_note
-                finalists = category_entries(data.get("category_ranking", []), data.get("category_sample", []), pinned or None)
+                finalists = category_entries(data.get("category_ranking", []), data.get("category_sample", []),
+                    pinned if pinned or "selection_plan" in previous else None, version=selector_version)
                 selection_plan = pinned or [selection_note(e) for e in finalists]
             else:
                 finalists = select_finalists(data.get("category_ranking", []), data.get("category_sample", []),
@@ -467,7 +469,7 @@ def run_category(url=None, run_id=None, deadline=None):
             # Enriquecer únicamente publicaciones ya seleccionadas; preservar selección y recuperación.
             backup_rows = []
             has_backup = any(x.get("source") == "listing_ranking_backup" for x in previous.get("sources", []))
-            if selector_version == "ranking-ventas-resenas-v3" and (not pinned or has_backup) and any(
+            if selector_version in ("ranking-ventas-resenas-v3", policy.EVIDENCE_VERSION) and (not pinned or has_backup) and any(
                     e.get("subject_type") == "listing" and not any(
                         isinstance(r, dict) and (r.get("itemId") or r.get("item_id")) == e.get("subject_id")
                         and type(r.get("position")) is int and r["position"] > 0
@@ -487,7 +489,10 @@ def run_category(url=None, run_id=None, deadline=None):
                 limitations = [x for x in limitations if x != "Ranking oficial no disponible: la fuente no entregó posiciones verificables"]
                 limitations.append("Ranking principal sin posiciones verificables; Omkar confirma posiciones de publicaciones identificadas")
             discovery_summary["selection_sources"] = selection_sources
-            if not finalists:
+            if selector_version == policy.EVIDENCE_VERSION:
+                discovery_summary["commercial_selection_status"] = ("finalistas para profundizar" if finalists else
+                    "evidencia comercial insuficiente en la muestra")
+            elif not finalists:
                 limitations.append("Sin catálogos identificados en las fuentes disponibles")
             old_sources = {(x["source"], x["run_id"]) for x in previous.get("sources", [])}
             new_sources = {(x["source"], x["run_id"]) for x in used}
@@ -510,7 +515,7 @@ def run_category(url=None, run_id=None, deadline=None):
                     continue
                 if catalog in results and not results[catalog].get("limitations"):
                     continue
-                if selector_version == "ranking-ventas-resenas-v3" and entry["subject_type"] == "listing":
+                if selector_version in ("ranking-ventas-resenas-v3", policy.EVIDENCE_VERSION) and entry["subject_type"] == "listing":
                     agent.mark_progress(db, run_id, "finalists", len(results), len(finalists))
                     if deadline and time.monotonic() > deadline - 40:
                         limitations.append("Tiempo insuficiente para completar finalistas; recuperar por ID")
@@ -634,11 +639,12 @@ def run_category(url=None, run_id=None, deadline=None):
             if not results:
                 try:
                     agent.publish(None, [str(run_id), datetime.now(timezone.utc).isoformat(),
-                        json.dumps(used), float(cost["cost_usd"]), "categoría parcial",
+                        json.dumps(used), float(cost["cost_usd"]),
+                        "categoría sin finalistas" if selector_version == policy.EVIDENCE_VERSION and not limitations else "categoría parcial",
                         "; ".join(limitations), "Pendiente"])
                 except Exception as exc:
                     limitations.append("Google Sheets: " + type(exc).__name__)
-            complete = (len(results) == len(finalists) and bool(finalists) and not limitations
+            complete = (len(results) == len(finalists) and (bool(finalists) or selector_version == policy.EVIDENCE_VERSION) and not limitations
                         and all(not x["limitations"] for x in results.values()))
             status = "complete" if complete else "partial"
             details = {"kind": "category", "category": category, "results": results, "receipts": receipts,

@@ -129,6 +129,14 @@ async function showDetail(catalog) {
     const head=el("div");head.append(el("h2",fmt(p.title)),el("p",p.subject_key || p.catalog),safeLink("Ver producto",p.url));hero.append(head);box.append(hero,lights(p.signals));
     const grid=el("div",null,"grid");
     grid.append(panel("Demanda",[["Momentum observado",p.momentum_observed],["Momentum validado",p.momentum_validated],["Vendidos visibles (no mensuales)",p.sold_text],["Alcance",p.sold_scope],["Fuente vendidos",p.sold_source],["Cobertura",p.coverage]]));
+    if(p.review_quality && typeof p.review_quality==="object"){
+      const q=p.review_quality,w=q.windows_cl_observed||{};
+      grid.append(panel("Calidad de las valoraciones",[
+        ["Estado de evidencia",q.status],["Últimos 7 días (observadas)",w["7"]],
+        ["Últimos 30 días (observadas)",w["30"]],["Últimos 60 días (observadas)",w["60"]],
+        ["Últimos 90 días (observadas)",w["90"]],["Valoraciones chilenas sin comentario",q.without_comment_cl],
+        ["Cobertura temporal",q.coverage]]));
+    }
     if(p.listing_review_evidence && typeof p.listing_review_evidence==="object"){
       const e=p.listing_review_evidence;
       grid.append(panel("Evidencia de reseñas de publicación",[

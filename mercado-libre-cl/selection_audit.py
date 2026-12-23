@@ -46,6 +46,12 @@ def audit(sample, selected, version):
             reason, selected_now = "identidad insuficiente", False
         elif not catalog and listing and listing_key(listing) in chosen:
             reason, selected_now = chosen[listing_key(listing)].get("selection_reason", "selección conservada"), True
+        elif version == policy.EVIDENCE_VERSION and (not catalog or catalog not in chosen):
+            eligible = policy.eligibility({"sales_evidence": policy.sample_counter(row),
+                                          "reviews_count": row.get("reviews_count") or row.get("reviewsCount")})
+            reason = ("fuera del cupo o de menor prioridad" if eligible else
+                      "evidencia insuficiente: descubierto, no finalista")
+            selected_now = False
         elif not catalog:
             reason, selected_now = "catálogo no identificado", False
         elif catalog in chosen:
@@ -66,7 +72,7 @@ def audit(sample, selected, version):
             "selected_subjects": len(chosen)}
 
 
-def preview_selection(ranking, sample, limit=5):
+def preview_selection(ranking, sample, limit=5, version=VERSION):
     """V3 en memoria. Las claves tipadas nunca se usan como catalog_id en Neon."""
     entries = {}
     for source, rows in (("ranking", ranking), ("sample", sample)):
@@ -85,6 +91,8 @@ def preview_selection(ranking, sample, limit=5):
                 entry[field] = min(entry[field] or pos, pos)
             for field in ("reviews_count", "rating"):
                 value = row.get(field)
+                if value is None and field == "reviews_count":
+                    value = row.get("reviewsCount")
                 if type(value) in (int, float):
                     entry[field] = max(entry[field], value) if entry[field] is not None else value
             if source == "sample":
@@ -92,7 +100,8 @@ def preview_selection(ranking, sample, limit=5):
     def priority(e):
         return (e["ranking_position"] or float("inf"), -(e["reviews_count"] if e["reviews_count"] is not None else -1),
                 -(e["rating"] if e["rating"] is not None else -1), e["listing_position"] or float("inf"), e["catalog"])
-    return policy.select(entries.values(), priority, limit)
+    return (policy.select_evidence(entries.values(), priority, limit) if version == policy.EVIDENCE_VERSION
+            else policy.select(entries.values(), priority, limit))
 
 
 def listing_key(listing_id):
@@ -102,9 +111,10 @@ def listing_key(listing_id):
     return "listing:" + listing
 
 
-def category_entries(ranking, sample, pinned=None):
+def category_entries(ranking, sample, pinned=None, version=VERSION):
     """Adaptador V3 para el flujo de categoría. Las claves listing: son internas."""
-    selected = preview_selection(ranking, sample, limit=100 if pinned else 5)
+    selected = preview_selection(ranking, sample, limit=100 if pinned is not None else 5,
+                                 version=VERSION if pinned is not None else version)
     entries = {}
     for e in selected:
         key = e["catalog_id"] or listing_key(e["listing_id"])
