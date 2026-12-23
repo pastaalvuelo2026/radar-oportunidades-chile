@@ -448,6 +448,10 @@ def run_category(url=None, run_id=None, deadline=None):
                 if catalog in results and not results[catalog].get("limitations"):
                     continue
                 if selector_version == "ranking-ventas-resenas-v3" and entry["subject_type"] == "listing":
+                    agent.mark_progress(db, run_id, "finalists", len(results), len(finalists))
+                    if deadline and time.monotonic() > deadline - 40:
+                        limitations.append("Tiempo insuficiente para completar finalistas; recuperar por ID")
+                        break
                     from selection_audit import listing_analysis
                     try:
                         result = listing_analysis(entry, next((x for x in used if x["source"] == "category_sample"), {}))
@@ -470,6 +474,8 @@ def run_category(url=None, run_id=None, deadline=None):
                     after_cost = db.execute("SELECT cost_usd FROM research_runs WHERE id=%s", (run_id,)).fetchone()["cost_usd"]
                     results[catalog] = {"analysis": result, "sources": used + review_refs, "cost_usd": float(after_cost - before_cost),
                         "limitations": review_issues}
+                    db.execute("""UPDATE research_runs SET details=jsonb_set(details,'{results}',%s::jsonb)
+                                  WHERE id=%s""", (json.dumps(results, ensure_ascii=False), run_id))
                     continue
                 done = sum(1 for item in results.values() if not item.get("limitations"))
                 agent.mark_progress(db, run_id, "finalists", done, len(finalists))
