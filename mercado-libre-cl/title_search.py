@@ -25,7 +25,7 @@ def options(query, payload):
         title = row.get("title")
         if not isinstance(listing, str) or not re.fullmatch(r"MLC[0-9]{1,15}", listing):
             continue
-        if row.get("itemId", listing) != listing or row.get("site_id", "MLC") != "MLC":
+        if row.get("itemId", listing) != listing or row.get("site_id", "MLC") != "MLC" or row.get("site", "MLC") != "MLC":
             continue
         if not isinstance(title, str) or not needed or not needed.issubset(tokens(title)):
             continue
