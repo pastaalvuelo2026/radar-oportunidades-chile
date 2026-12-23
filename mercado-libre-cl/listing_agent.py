@@ -21,8 +21,10 @@ def listing_from_url(url):
 
 
 def find_capture(db, listing, cutoff=None):
-    return db.execute("""SELECT payload,actor_run_id,captured_at FROM raw_results
-        WHERE source='category_sample' AND captured_at > coalesce(%s::timestamptz, now()-interval '7 days')
+    return db.execute("""SELECT payload,actor_run_id,captured_at,source FROM raw_results
+        WHERE (source='category_sample' OR
+          (source='market_search' AND left(catalog_id,6)='title:' AND captured_at > now()-interval '24 hours'))
+          AND captured_at > coalesce(%s::timestamptz, now()-interval '7 days')
           AND EXISTS (SELECT 1 FROM jsonb_array_elements(payload) x WHERE x->>'id'=%s)
         ORDER BY captured_at DESC LIMIT 1""", (cutoff, listing)).fetchone()
 
@@ -85,7 +87,7 @@ def finish_listing(db, run_id, url, listing, capture, deadline):
     sources, issues = [], []
     if capture:
         payload = capture["payload"]
-        source = {"source": "category_sample", "run_id": capture["actor_run_id"],
+        source = {"source": capture.get("source", "category_sample"), "run_id": capture["actor_run_id"],
                   "captured_at": str(capture["captured_at"]), "acquisition": "reutilizada"}
     else:
         raw, acquisition = product_capture(db, run_id, listing, url, deadline)
