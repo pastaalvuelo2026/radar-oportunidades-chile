@@ -441,7 +441,9 @@ def run_category(url=None, run_id=None, deadline=None):
                        (json.dumps(checkpoint, ensure_ascii=False), run_id))
             for entry in finalists:
                 catalog = entry["catalog"]
-                if catalog in results and entry.get("subject_type") == "listing":
+                if catalog in results and entry.get("subject_type") == "listing" and (
+                        os.getenv("FEATURE_LISTING_REVIEWS", "false").lower() != "true" or
+                        results[catalog].get("analysis", {}).get("listing_review_evidence")):
                     continue
                 if catalog in results and not results[catalog].get("limitations"):
                     continue
@@ -453,8 +455,21 @@ def run_category(url=None, run_id=None, deadline=None):
                         limitations.append("Publicación sin captura original: " + entry["subject_id"])
                         continue
                     result["category"] = category
-                    results[catalog] = {"analysis": result, "sources": used, "cost_usd": 0,
-                        "limitations": ["Ficha basada en muestra; reseñas de publicación no verificadas"]}
+                    review_refs, review_issues = [], ["Reseñas de publicación no verificadas"]
+                    before_cost = db.execute("SELECT cost_usd FROM research_runs WHERE id=%s", (run_id,)).fetchone()["cost_usd"]
+                    if os.getenv("FEATURE_LISTING_REVIEWS", "false").lower() == "true":
+                        from listing_reviews import enrich
+                        result, review_refs, review_issues = enrich(
+                            db, run_id, entry["subject_id"], result, deadline)
+                    # Solo un ranking que identifique exactamente la publicación.
+                    rank_row = next((r for r in data.get("category_ranking", []) if isinstance(r, dict) and
+                                     (r.get("itemId") or r.get("item_id")) == entry["subject_id"]), None)
+                    if rank_row and type(rank_row.get("position")) is int and rank_row["position"] > 0:
+                        result["ranking_position"] = rank_row["position"]
+                        result["ranking_category"] = rank_row.get("rankingCategoryId") or "no sé"
+                    after_cost = db.execute("SELECT cost_usd FROM research_runs WHERE id=%s", (run_id,)).fetchone()["cost_usd"]
+                    results[catalog] = {"analysis": result, "sources": used + review_refs, "cost_usd": float(after_cost - before_cost),
+                        "limitations": review_issues}
                     continue
                 done = sum(1 for item in results.values() if not item.get("limitations"))
                 agent.mark_progress(db, run_id, "finalists", done, len(finalists))
