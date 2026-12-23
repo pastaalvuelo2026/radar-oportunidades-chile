@@ -40,3 +40,36 @@ async function check() {
   assert(app.includes("await reconcileRun(action,payload,since,generation)"));
 }
 check().then(()=>console.log("Pruebas de actualización del portal aprobadas")).catch(e=>{console.error(e);process.exitCode=1});
+
+// Prueba del formulario con DOM y respuestas simuladas, sin red.
+async function titleFlow(){
+  const nodes={}, calls=[];
+  function node(){return {
+    value:"",children:[],options:[{cloneNode:()=>node()}],
+    addEventListener(k,f){this[k]=f},append(...n){this.children.push(...n)},
+    replaceChildren(...n){this.children=n}
+  }}
+  const get=k=>nodes[k]??=node();
+  const ctx={URL,URLSearchParams,performance,setInterval,clearInterval,clearTimeout,setTimeout:setImmediate,
+    document:{getElementById:get,createElement:node,createTextNode:String,querySelectorAll:()=>[],addEventListener(){}},
+    fetch:async(url,opts)=>{
+      const a=opts.body?JSON.parse(opts.body).action:new URL(url,"https://fixture.test").searchParams.get("action");
+      calls.push(a);
+      if(a==="run")throw Error("fixture: pérdida de respuesta");
+      const responses={session:{configured:true},state:{costs:{}},radar:{products:[]},history:{runs:[]},
+        resolve_title:{options:[{id:"MLC123",title:"Cadena Cuban Link 8mm",url:"https://articulo.mercadolibre.cl/MLC-123"}]},
+        clock:{now:"2026-12-23T00:00:00Z"},progress:{run:{id:"fixture",status:calls.filter(x=>x==="progress").length===1?"running":"partial"}}};
+      return {ok:true,json:async()=>responses[a]};
+    }};
+  vm.runInNewContext(app,ctx);
+  get("search-mode").value="title";
+  get("url").value="Cadena Cuban Link 8mm";
+  get("search-mode").change();
+  await get("run-form").submit({preventDefault(){}});
+  assert(!calls.includes("resolve_category") && !calls.includes("run"));
+  await get("category-options").children[2].click();
+  assert.equal(calls.filter(x=>x==="run").length,1);
+  assert.equal(get("progress-phase").textContent,"Estado confirmado: partial");
+  assert.equal(get("run-button").disabled,false);
+}
+titleFlow().catch(e=>{console.error(e);process.exitCode=1});
