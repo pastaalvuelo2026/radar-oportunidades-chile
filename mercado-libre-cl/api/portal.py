@@ -154,7 +154,7 @@ class handler(BaseHTTPRequestHandler):
                         raise ValueError("Publicaciones desactivadas")
                     with agent.connect() as db:
                         saved = db.execute("SELECT * FROM research_runs WHERE id=%s", (row["id"],)).fetchone()
-                        result = listing_agent.resume_listing(db, saved)
+                        result = listing_agent.resume_listing(db, saved, deadline=deadline, retry_enrichment=True)
                 elif row["kind"] == "category":
                     result = run_category(run_id=row["id"], deadline=deadline)
                 else:
@@ -168,7 +168,7 @@ class handler(BaseHTTPRequestHandler):
                 if is_category_url(url):
                     result = run_category(url, deadline=deadline)
                 elif os.getenv("FEATURE_LISTING_ANALYSIS", "false").lower() == "true" and listing_agent.listing_from_url(url):
-                    result = listing_agent.run_listing(url)
+                    result = listing_agent.run_listing(url, deadline=deadline)
                 else:
                     result = agent.run_research(url, deadline=deadline)
                 return self.reply(200, compact(result))
