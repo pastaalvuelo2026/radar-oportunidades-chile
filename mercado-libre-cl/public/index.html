@@ -36,9 +36,11 @@
       <section id="new">
         <h2>Nueva investigación</h2>
         <form id="run-form" class="card">
-          <label for="url">Enlace o nombre de categoría</label>
+          <label for="search-mode">Buscar por</label>
+          <select id="search-mode"><option value="category">Categoría o enlace</option><option value="title">Título de publicación</option></select>
+          <label for="url" id="query-label">Enlace o nombre de categoría</label>
           <input id="url" type="text" maxlength="2048" placeholder="Ej. perfumes, mascotas o un enlace de Mercado Libre Chile" required>
-          <p>Escribe una categoría para ver opciones o pega un enlace. Máximo USD 2 por investigación.</p>
+          <p id="query-help">Escribe una categoría para ver opciones o pega un enlace. Máximo USD 2 por investigación.</p>
           <button id="run-button">Investigar</button>
         </form>
         <div id="category-options" class="card" hidden></div>
