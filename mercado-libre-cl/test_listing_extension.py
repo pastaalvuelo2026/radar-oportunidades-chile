@@ -98,6 +98,18 @@ class ListingExtensionTests(unittest.TestCase):
         self.assertEqual(listing_from_url(url), "MLC101")
         self.assertIsNone(listing_from_url("https://www.mercadolibre.cl/p/MLC101"))
 
+    def test_listing_feature_switch_preserves_previous_dispatch(self):
+        import agent
+        url = "https://articulo.mercadolibre.cl/MLC-101-producto"
+        with patch("listing_agent.run_listing") as typed, patch("agent.catalog_from_url", side_effect=ValueError("legacy")):
+            with patch.dict("os.environ", {"FEATURE_LISTING_ANALYSIS": "false"}):
+                with self.assertRaisesRegex(ValueError, "legacy"):
+                    agent.run_research(url)
+                typed.assert_not_called()
+            with patch.dict("os.environ", {"FEATURE_LISTING_ANALYSIS": "true"}):
+                agent.run_research(url)
+                typed.assert_called_once_with(url)
+
     def test_listing_recovery_is_allowed(self):
         from portal_data import run_info
         db = MagicMock()
