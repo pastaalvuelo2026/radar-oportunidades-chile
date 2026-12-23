@@ -133,13 +133,13 @@ def detail(db, catalog):
 
 
 def history(db):
-    return db.execute("""SELECT id,catalog_id,url,started_at,finished_at,status,cost_usd,reserved_usd,
+    return db.execute("""SELECT id,catalog_id,url,started_at,finished_at,status,cost_usd,reserved_usd, details->>'subject_id' AS subject_id,
         details->>'kind' AS kind, details->'limitations' AS limitations,
         details->'category_sample_summary' AS category_sample_summary,
         (status IN ('partial','failed') OR (status='running' AND
          coalesce((details->>'lease_until')::timestamptz,started_at+interval '300 seconds') < now())) AS recoverable
         FROM research_runs WHERE url ~ '^https://(www[.]|listado[.]|articulo[.])?mercadolibre[.]cl/'
-          AND (details->>'kind' IN ('category','followup') OR details ? 'analysis'
+          AND (details->>'kind' IN ('category','followup','listing') OR details ? 'analysis'
                OR (status IN ('running','failed','partial') AND NOT (details ? 'kind')))
         ORDER BY started_at DESC LIMIT 100""").fetchall()
 
