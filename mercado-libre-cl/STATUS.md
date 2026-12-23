@@ -216,3 +216,10 @@ Despliegue final Vercel dpl_273P7hihEWYVw36mbgXYApMnJMhD. Estado READY y endpoin
 - Pendientes: prueba del flujo Python completo contra Neon aislado y Google Sheets de prueba, recuperación y seguimiento con una captura posterior real. No se escribió en Sheets de producción.
 - Vercel producción seguía en `4978f807f6a7999adefcabfc3cac67e184888af8` en el momento de la verificación. No se fusionó ni desplegó el PR.
 
+
+## Publicación por fases del PR 12
+
+- Primera fase con FEATURE_LISTING_ANALYSIS y FEATURE_SELECTION_AUDIT desactivadas por defecto. Se conserva el enrutamiento anterior con las funciones apagadas. No se aplica la migración en esta fase.
+- Preview aislada de validación con Python y Neon probó la ficha parcial, el mismo ID al repetir, la consulta de detalle y la planificación de seguimiento con reversión. La publicación en Sheets estuvo simulada. La rama temporal de Neon expiró.
+- La integración de producción con Sheets se reutiliza sin reconfigurar credenciales. Quedan pendientes la activación de publicaciones, su escritura real desde Python y la comparación histórica del 26 de diciembre.
+- Reversión de la primera fase mediante el despliegue anterior de mercado-libre-cl, commit 4978f807. Sin nuevas consultas pagadas.
