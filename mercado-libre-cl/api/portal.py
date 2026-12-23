@@ -29,7 +29,7 @@ def validated_url(value):
         raise ValueError("Utiliza un enlace HTTPS de Mercado Libre Chile")
     if is_category_url(value):
         category_input(value)
-    elif not listing_agent.listing_from_url(value):
+    elif os.getenv("FEATURE_LISTING_ANALYSIS", "false").lower() != "true" or not listing_agent.listing_from_url(value):
         agent.catalog_from_url(value)
     return value
 
@@ -150,6 +150,8 @@ class handler(BaseHTTPRequestHandler):
                 url = validated_url(row["url"])
                 deadline = time.monotonic() + 260
                 if row["kind"] == "listing":
+                    if os.getenv("FEATURE_LISTING_ANALYSIS", "false").lower() != "true":
+                        raise ValueError("Publicaciones desactivadas")
                     with agent.connect() as db:
                         saved = db.execute("SELECT * FROM research_runs WHERE id=%s", (row["id"],)).fetchone()
                         result = listing_agent.resume_listing(db, saved)
@@ -165,7 +167,7 @@ class handler(BaseHTTPRequestHandler):
                 deadline = time.monotonic() + 260
                 if is_category_url(url):
                     result = run_category(url, deadline=deadline)
-                elif listing_agent.listing_from_url(url):
+                elif os.getenv("FEATURE_LISTING_ANALYSIS", "false").lower() == "true" and listing_agent.listing_from_url(url):
                     result = listing_agent.run_listing(url)
                 else:
                     result = agent.run_research(url, deadline=deadline)
