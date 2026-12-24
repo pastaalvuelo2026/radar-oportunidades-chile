@@ -11,7 +11,7 @@ from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
 
 from analysis_product import analyze, parse_date, review_id
-from review_scope import verified_review, verified_capture, load_commercial_reviews, backup_has_verified_evidence
+from review_scope import verified_review, verified_capture, commercial_history, backup_has_verified_evidence
 
 ROOT = Path(__file__).resolve().parent
 ACTORS = {
@@ -132,8 +132,9 @@ def confirmed_cost(run, expected_items=0):
             or not isinstance(counts, dict) or not counts or not isinstance(usage, dict) or not usage
             or type(total) not in (int, float) or total <= 0):
         return None
-    if expected_items and sum(count for event, count in counts.items()
-                              if "start" not in event.casefold() and type(count) is int) < expected_items:
+    # Los actores pueden cobrar por lote. Solo Sleepmode exige un evento por producto.
+    if expected_items and not any("start" not in event.casefold() and type(count) is int and count > 0
+                                  for event, count in counts.items()):
         return None
     for event, count in counts.items():
         if count and (not isinstance(usage.get(event), dict)
@@ -192,7 +193,11 @@ def reconcile_pending_costs(db):
             continue
         try:
             run = request("actor-runs/" + row["actor_run_id"], timeout=8)["data"]
-            cost = confirmed_cost(run, row["item_count"])
+            if row["source"] == "category_ranking_sleepmode":
+                from ranking_cascade import settled_cost
+                cost = settled_cost(run, row["item_count"])
+            else:
+                cost = confirmed_cost(run, row["item_count"])
             if cost is None:
                 continue
             # La condición sobre la captura evita liquidar dos veces con solicitudes concurrentes.
@@ -497,6 +502,8 @@ def collect(db, run_id, catalog, input_url, deadline=None, ranking_override=None
 def sheet_rows(catalog, url, data, result, run_id, used, limitations, cost):
     r = result
     rank = f'{r["ranking_position"]} · {r["ranking_category"]}'
+    if r.get("ranking_evidence_source") in ("Sleepmode", "Omkar"):
+        rank += " · informado por " + r["ranking_evidence_source"]
     radar = [catalog, url, r["title"], r["listing"], r["price_median_clp"], r["sold_text"],
              r["sold_scope"], *r["counts_cl_30d"], r["momentum"], rank,
              json.dumps(r["trends"], ensure_ascii=False),
@@ -685,17 +692,22 @@ def run_research(url, deadline=None, resume_id=None):
                      for x in context.get("sources", [])]
             mark_progress(db, run_id, "analysis")
             reference = datetime.now(timezone.utc)
-            review_data = load_commercial_reviews(db, catalog, used, reference)
+            review_data, single_capture = commercial_history(db, catalog, used, reference)
             listings = db.execute("""SELECT data FROM listing_snapshots WHERE catalog_id=%s AND scope='publicación'
                 ORDER BY captured_at DESC""", (catalog,)).fetchall()
             unique = {}
             for item in listings:
                 x = item["data"]
                 unique.setdefault(x.get("id"), x)
-            observed_comparable = bool(review_data)
+            observed_comparable = single_capture
             result = analyze(catalog, list(unique.values()), review_data,
                              data.get("ranking"), data.get("trends"),
                              now=reference, observed_comparable=observed_comparable, source_data=data)
+            for ranked in data.get("ranking") or []:
+                if (isinstance(ranked, dict) and ranked.get("productId") == catalog
+                        and ranked.get("ranking_evidence_source") in ("Sleepmode", "Omkar")):
+                    result.update(ranking_evidence_source=ranked["ranking_evidence_source"],
+                                  ranking_certainty="posición informada por el actor")
             from activity_evidence import catalog_activity
             result["catalog_activity_evidence"] = catalog_activity(
                 catalog, data, used, result["analysis_reference_at"])

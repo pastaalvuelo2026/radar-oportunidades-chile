@@ -37,6 +37,11 @@ def normalize(rows, category):
                 or not (url.path == "/" + item or re.match(r"^/MLC-" + item[3:] + r"(?:-|/|$)", url.path))):
             continue
         catalog = mlc(row.get("catalogProductId"))
+        if (row.get("catalogProductId") and not catalog or catalog == item
+                or any(row.get(k) not in (None, item) for k in ("item_id", "listingId"))
+                or any(row.get(k) not in (None, catalog) for k in ("productId", "product_id"))
+                or any(row.get(k) is True for k in ("isSponsored", "isAd", "is_ad"))):
+            continue
         valid.append({"itemId": item, "productId": catalog, "position": pos,
                       "rankingCategoryId": category, "title": row.get("title"),
                       "ranking_evidence_source": "Sleepmode",
@@ -86,7 +91,7 @@ def settled_cost(run, expected_items=0):
     """Apify puede informar primero el costo de inicio y completar eventos después."""
     counts, usage = run.get("chargedEventCounts"), run.get("eventUsage")
     cost = run.get("usageTotalUsd")
-    if not isinstance(counts, dict) or not isinstance(usage, dict) or not isinstance(cost, (int, float)):
+    if not isinstance(counts, dict) or not isinstance(usage, dict) or type(cost) not in (int, float) or cost <= 0 or not counts:
         return None
     if sum(counts.get(k, 0) for k in ("product", "product-search-fields")) < expected_items:
         return None

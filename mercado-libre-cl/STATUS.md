@@ -329,3 +329,10 @@ Autorización USD 1 total. Ocho ejecuciones reales, costo acumulado USD 0,036750
 - Preview inicial cb9de74, dpl_9ReTWKsvtGjg1HYsWL9CLoktxgLG READY. GET sin sesión a /api/portal y /api/research devolvió 401. Es una verificación de acceso, sin prueba integral autenticada. La revisión posterior conserva reservas cuando solo se informa el cargo de inicio de un conjunto no vacío.
 
 - Ajuste solicitado: se conserva Omkar reseñas como respaldo condicionado. La consulta de solo lectura de Neon no encontró capturas `review_backup` ni demostró aportes chilenos previos de Omkar. La prueba documentada 4VGLPxelV6OGQea9 terminó sin filas. Por tanto, todavía no se habilita una nueva extracción de Omkar por defecto. Una captura existente válida se reutiliza y las nuevas requieren evidencia histórica verificable, presupuesto y deduplicación.
+
+## 24 de diciembre de 2026 · preparación de producción del PR 23
+
+- Autorización del propietario para publicar. Base main y producción fdb272e, reversión mediante el despliegue dpl_2CEtJkgzi8qQdaKMVDjGLX7osBdN. Sin migración ni modificación del horario.
+- 133 pruebas Python, sintaxis y recuperación JS aprobadas. Corregida la atribución del ranking complementario en portal y ficha para Sheets. Los análisis nuevos conservan eventos históricos chilenos válidos y limitan la comparación si provienen de capturas distintas. No se modifican resultados almacenados.
+- Prueba aislada con PostgreSQL embebido, datos sintéticos y proyección real de Sleepmode en Collares. Dos ejecuciones de categoría con ranking principal bloqueado, mismo finalista y posición 1 informada por Sleepmode, estado parcial, cuatro capturas conservadas, un único evento y cero llamadas Apify. Publicación Sheets simulada. Se comprobó el rechazo de una segunda reserva consecutiva para la misma necesidad. No prueba concurrencia simultánea.
+- Sleepmode permanece apagado por defecto hasta la prueba conectada. Omkar reseñas queda condicionado a evidencia chilena y Neuro excluido. Pendientes prueba autenticada con servicios reales, conciliación con cargos reales y comparación del 26. USD 0 adicionales de Apify e IA.

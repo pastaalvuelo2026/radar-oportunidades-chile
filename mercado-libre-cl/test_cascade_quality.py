@@ -189,3 +189,20 @@ class ReviewBackupTests(unittest.TestCase):
         rows = verified_capture([review(), review(id="2", authorCountry=None),
                                  review(id="3", authorCountry="AR")], SUBJECT, NOW, NOW, "review_backup")
         self.assertEqual([r["id"] for r in rows], ["1"])
+
+class RolloutTests(unittest.TestCase):
+    def test_incremental_capture_does_not_erase_history(self):
+        from review_scope import commercial_history
+        db = MagicMock()
+        db.execute.return_value.fetchone.return_value = dict(payload=[review()], source="reviews", captured_at=NOW)
+        db.execute.return_value.fetchall.return_value = [
+            dict(data=row, source="reviews", captured_at=NOW)
+            for row in [review(), review(id="2"), review(id="3", authorCountry=None)]]
+        rows, comparable = commercial_history(db, SUBJECT, [{"source":"reviews","run_id":"test"}], NOW)
+        self.assertEqual({r["id"] for r in rows}, {"1","2"})
+        self.assertFalse(comparable)
+
+    def test_conflicting_sleepmode_ids(self):
+        from test_ranking_cascade import row, CATEGORY
+        for field in ({"item_id":"MLC99"}, {"isAd":True}, {"catalogProductId":"MLC123"}):
+            self.assertEqual(normalize([row(**field)], CATEGORY), [])

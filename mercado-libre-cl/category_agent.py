@@ -281,7 +281,7 @@ def collect_category(db, run_id, category, url, deadline, previous_sources=(), m
                     params = {"categories": [listing_url(url, category)], "site": "MLC",
                               "maxResults": 50, "includeDetails": False}
                 agent.verify_pricing(actor)
-                agent.reserve(db, run_id, cap)
+                agent.reserve(db, run_id, cap, kind + ":" + category)
                 reserved = True
                 run, payload = agent.extract(actor, params, cap, deadline)
                 cost = agent.confirmed_cost(run, len(payload))
@@ -348,9 +348,9 @@ def listing_ranking_backup(db, run_id, category, deadline, previous_sources=()):
 
 
 def analyze_stored(db, catalog, data, refs=()):
-    from review_scope import load_commercial_reviews
+    from review_scope import commercial_history
     reference = datetime.now(timezone.utc)
-    review_data = load_commercial_reviews(db, catalog, refs, reference)
+    review_data, single_capture = commercial_history(db, catalog, refs, reference)
     listings = db.execute("""SELECT data FROM listing_snapshots WHERE catalog_id=%s AND scope='publicación'
                              ORDER BY captured_at DESC""", (catalog,)).fetchall()
     unique = {}
@@ -358,7 +358,7 @@ def analyze_stored(db, catalog, data, refs=()):
         x = item["data"]
         unique.setdefault(x.get("id"), x)
     return analyze(catalog, list(unique.values()), review_data, data.get("ranking"), data.get("trends"),
-                   now=reference, observed_comparable=bool(review_data),
+                   now=reference, observed_comparable=single_capture,
                    source_data=data)
 
 
@@ -566,6 +566,8 @@ def run_category(url=None, run_id=None, deadline=None):
                         if position is not None:
                             result["ranking_position"] = position
                             result["ranking_category"] = category
+                            result["ranking_evidence_source"] = "Omkar"
+                            result["ranking_certainty"] = "posición informada por el actor"
                     after_cost = db.execute("SELECT cost_usd FROM research_runs WHERE id=%s", (run_id,)).fetchone()["cost_usd"]
                     results[catalog] = {"analysis": result, "sources": used + review_refs, "cost_usd": float(after_cost - before_cost),
                         "limitations": review_issues}

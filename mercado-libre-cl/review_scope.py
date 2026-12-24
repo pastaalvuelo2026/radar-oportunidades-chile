@@ -106,3 +106,20 @@ def backup_has_verified_evidence(db, reference):
         ORDER BY captured_at DESC LIMIT 100""", (reference,)).fetchall()
     return any(verified_review(r["data"], r["catalog_id"], r["captured_at"], reference,
                                r["source"]) for r in rows)
+
+
+def commercial_history(db, subject, refs, reference):
+    """Para análisis nuevos, conserva eventos chilenos previos si la entrega es incremental."""
+    pinned = load_commercial_reviews(db, subject, refs, reference)
+    unique = {r["id"]: r for r in pinned}
+    rows = db.execute("""SELECT data,captured_at,source FROM review_events
+        WHERE catalog_id=%s AND source IN ('reviews','review_backup')
+        AND captured_at<=%s AND published_at<=captured_at
+        AND published_at>%s::timestamptz-interval '90 days'
+        AND lower(trim(author_country)) IN ('cl','chile')""",
+        (subject, reference, reference)).fetchall()
+    for event in rows:
+        row = verified_review(event["data"], subject, event["captured_at"], reference, event["source"])
+        if row:
+            unique.setdefault(row["id"], row)
+    return list(unique.values()), bool(pinned and len(pinned) == len(unique))

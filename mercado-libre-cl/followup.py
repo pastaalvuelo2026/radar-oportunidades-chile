@@ -313,9 +313,6 @@ def run_followup(baseline_id, deadline=None, dry_run=False):
                     deadline, ranking_override=override if is_category else None, min_captured_at=cutoff)
                 if resolved != catalog_id:
                     issues.append("Identidad de catálogo distinta de la base")
-                from review_scope import load_commercial_reviews
-                analysis_reference = datetime.now(timezone.utc)
-                review_data = load_commercial_reviews(db, catalog_id, used, analysis_reference)
                 listings = {}
                 for kind in ("products", "competition"):
                     for x in sources.get(kind, []):
@@ -324,10 +321,12 @@ def run_followup(baseline_id, deadline=None, dry_run=False):
                 from analysis_product import parse_date
                 review_ref = next((x for x in used if x["source"] in ("reviews", "review_backup")), {})
                 analysis_at = parse_date(review_ref.get("captured_at")) or datetime.now(timezone.utc)
+                from review_scope import commercial_history
+                review_data, single_capture = commercial_history(db, catalog_id, used, analysis_at)
                 proof = (details.get("coverage_audits") or {}).get(catalog_id)
                 if proof and proof.get("actor_run_id") != review_ref.get("run_id"):
                     proof = None
-                verified = coverage_verified(proof, catalog_id, analysis_at)
+                verified = single_capture and coverage_verified(proof, catalog_id, analysis_at)
                 result = analyze(catalog_id, list(listings.values()), review_data, sources.get("ranking"),
                                  sources.get("trends"), now=analysis_at,
                                  coverage_evidence=proof if verified else None,

@@ -60,6 +60,9 @@ def image_url(value):
 def project(row):
     a = row.get("analysis") or {}
     result = {k: a.get(k, UNKNOWN) for k in FIELDS}
+    if a.get("ranking_evidence_source") in ("Sleepmode", "Omkar"):
+        result.update(ranking_evidence_source=a["ranking_evidence_source"],
+                      ranking_certainty="posición informada por el actor")
     result["source_issues"] = row.get("issues") or []
     sample = row.get("sample") or {}
     if sample.get("catalog") == row["catalog"] and sample.get("listing"):
