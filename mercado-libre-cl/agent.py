@@ -173,7 +173,7 @@ def cached_since(db, catalog, kind, cutoff):
 
 
 
-def reconcile_pending_costs(db):
+def reconcile_pending_costs(db, research_id=None):
     """Liquida solo cargos confirmados; una reserva pendiente nunca se libera por estimación."""
     if not os.environ.get("APIFY_TOKEN"):
         return
@@ -186,7 +186,8 @@ def reconcile_pending_costs(db):
         JOIN research_runs q ON q.id=r.research_id WHERE r.cost_usd IS NULL
         AND q.reserved_usd > 0 AND r.actor_run_id IS NOT NULL
         AND q.started_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
-        ORDER BY r.captured_at LIMIT 2""").fetchall()
+        AND (%s::uuid IS NULL OR r.research_id=%s::uuid)
+        ORDER BY r.captured_at LIMIT 2""", (research_id, research_id)).fetchall()
     for row in rows:
         cap = caps.get(row["source"])
         if cap is None:

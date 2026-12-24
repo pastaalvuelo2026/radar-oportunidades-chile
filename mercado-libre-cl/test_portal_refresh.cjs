@@ -73,3 +73,14 @@ async function titleFlow(){
   assert.equal(get("run-button").disabled,false);
 }
 titleFlow().catch(e=>{console.error(e);process.exitCode=1});
+
+// Reproducción del estado contable y de la ficha de una publicación.
+const resultContext={};
+vm.runInNewContext(source,resultContext);
+const fields=Object.fromEntries(resultContext.resultFields({subject_type:"listing",subject_id:"MLC2348118716",
+  technical_status:"complete",cost_usd:"0.000000",reserved_usd:"0.450000",limitations:[],review_counts:[4,8,5]}));
+assert.equal(fields["Reseñas chilenas observadas en 30 días"],4);
+assert.match(fields["Costo del análisis"],/pendiente/);
+assert(!("Finalistas" in fields || "Limitaciones" in fields));
+assert.equal(resultContext.runCost({cost_usd:0,reserved_usd:0}),"USD 0");
+assert.equal(Object.fromEntries(resultContext.resultFields({finalists:[]})).Finalistas,"Ninguno");

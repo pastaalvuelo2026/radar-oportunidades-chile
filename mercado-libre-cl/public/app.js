@@ -132,8 +132,11 @@ async function showDetail(catalog) {
     if(p.review_scope_comparison && typeof p.review_scope_comparison==="object"){
       const c=p.review_scope_comparison;
       grid.append(panel("Comparación catálogo y publicación",[
-        ["Catálogo",c.catalog],["Chile 30d catálogo",c.catalog_summary?.windows?.["30"]],
-        ["Chile 30d publicación",c.listing_summary?.windows?.["30"]],["IDs compartidos",c.shared_ids],
+        ["Catálogo",c.catalog],["Valoraciones en la muestra de catálogo (todos los países)",c.catalog_summary?.unique],
+        ["Chile en la muestra de catálogo",c.catalog_summary?.chile],
+        ["Chile en la muestra de publicación",c.listing_summary?.chile],
+        ["Chile 30d catálogo",c.catalog_summary?.windows?.["30"]],
+        ["Chile 30d publicación",c.listing_summary?.windows?.["30"]],["Valoraciones compartidas (no se suman)",c.shared_ids],
         ["Captura catálogo",date(c.catalog_captured_at)],["Captura publicación",date(c.listing_captured_at)],
         ["Cobertura",c.coverage],["Alcance",c.aggregation]]));
     }
@@ -233,7 +236,8 @@ async function loadHistory() {
   const r=await api("history"), box=$("runs");box.replaceChildren();
   for(const run of r.runs || []) {
     const item=el("div",null,"run");item.append(el("h3",fmt(run.kind)+" · "+fmt(run.subject_id || run.catalog_id)),
-      el("p",date(run.started_at)+" · "+run.status+" · USD "+fmt(run.cost_usd)),el("small","ID: "+run.id));
+      el("p",date(run.started_at)+" · "+run.status+" · "+runCost(run)),el("small","ID: "+run.id));
+    if(run.kind==="listing" && run.status==="complete") addListingLink(item,run);
     if(run.recoverable && (!run.kind || run.kind==="category" || run.kind==="listing")) {
       const b=el("button","Recuperar investigación","secondary");b.addEventListener("click",()=>resume(run.id,b));item.append(el("br"),b);
     }
@@ -271,7 +275,7 @@ async function reconcileRun(action,payload,since,generation) {
           try{sessionStorage.removeItem("radar.pending")}catch(_){}
           const box=$("run-result");
           $("progress-phase").textContent="Estado confirmado: "+fmt(run.status);
-          box.replaceChildren(panel("Estado de investigación",[["ID",run.id],["Estado",run.status],["Costo USD",run.cost_usd],["Finalistas",run.finalists],["Limitaciones",run.limitations]]));
+          displayRun(box,run);
           const b=el("button","Ver Radar actualizado","secondary");
           b.addEventListener("click",()=>{page("radar");refresh().catch(e=>notice(e.message))});
           box.append(b);
@@ -292,6 +296,39 @@ const phaseLabels={products:"Identificando producto",competition:"Revisando comp
   context:"Revisando concepto y tendencias",analysis:"Calculando indicadores",
   discovery:"Descubriendo categoría y finalistas",finalists:"Analizando finalistas",
   sheets:"Publicando en Google Sheets"};
+function runCost(r) {
+  if(Number(r.reserved_usd)>0) return "Costo pendiente de confirmación"+(Number(r.cost_usd)>0?" · confirmado USD "+r.cost_usd:"");
+  return r.cost_usd==null?"Costo sin confirmar":"USD "+r.cost_usd;
+}
+function addListingLink(box,r) {
+  if(!/^MLC[0-9]{1,15}$/.test(r.subject_id)) return;
+  const b=el("button","Ver ficha actual","secondary");
+  b.addEventListener("click",()=>{page("radar");showDetail("listing:"+r.subject_id)});
+  box.append(b);
+}
+function resultFields(r) {
+  const fields=[["ID",r.run_id||r.id],["Estado",r.technical_status||r.status]];
+  if(r.subject_type==="listing") {
+    if(r.product_title) fields.push(["Producto",r.product_title]);
+    fields.push(["Publicación",r.subject_id]);
+    if(/^MLC[0-9]+$/.test(r.linked_catalog_id)) fields.push(["Catálogo vinculado",r.linked_catalog_id]);
+    if(r.sold_text!=null && r.sold_text!=="no sé")
+      fields.push(["Vendidos informados (no mensuales)",r.sold_text],["Alcance del contador",r.sold_scope||"Sin verificar"]);
+    if(Array.isArray(r.review_counts) && r.review_counts.length===3)
+      fields.push(["Reseñas chilenas observadas en 30 días",r.review_counts[0]],
+        ["30–59 días atrás",r.review_counts[1]],["60–89 días atrás",r.review_counts[2]]);
+    if(r.review_coverage) fields.push(["Cobertura de reseñas",r.review_coverage]);
+  }
+  fields.push(["Costo del análisis",runCost(r)]);
+  if(Number(r.reserved_usd)>0) fields.push(["Reserva pendiente (no es un cobro)","USD "+r.reserved_usd]);
+  if(Array.isArray(r.finalists)) fields.push(["Finalistas",r.finalists.length?r.finalists:"Ninguno"]);
+  if(r.limitations?.length) fields.push(["Limitaciones",r.limitations]);
+  return fields;
+}
+function displayRun(box,r) {
+  box.replaceChildren(panel("Resultado de la investigación",resultFields(r)));
+  if(r.subject_type==="listing" && (r.product_title || r.status==="complete")) addListingLink(box,r);
+}
 function elapsedText(ms) {
   const seconds=Math.max(0,Math.floor(ms/1000)), h=Math.floor(seconds/3600),
     m=Math.floor(seconds/60)%60, s=seconds%60;
@@ -341,7 +378,7 @@ async function runAction(action,payload,button) {
     }
     try{sessionStorage.removeItem("radar.pending")}catch(_){}
     $("progress-phase").textContent="Estado final: "+fmt(r.technical_status);
-    box.replaceChildren(panel("Resultado técnico",[["ID",r.run_id],["Estado",r.technical_status],["Costo USD",r.cost_usd],["Reservado USD",r.reserved_usd],["Finalistas",r.finalists],["Limitaciones",r.limitations]]));
+    displayRun(box,r);
     const activity=categorySample(r.category_sample_summary);if(activity)box.append(activity);
     try{await refresh();await loadHistory()}catch(_){notice("Resultado recibido. Vuelve a abrir Radar para actualizar.")}
     const b=el("button","Ver historial","secondary");b.addEventListener("click",()=>page("history"));box.append(b);

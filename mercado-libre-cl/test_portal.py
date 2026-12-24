@@ -84,3 +84,24 @@ class PortalTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class ListingReceiptTests(unittest.TestCase):
+    def test_pending_listing_receipt(self):
+        from listing_agent import resume_listing
+        db = MagicMock()
+        sid = "MLC2348118716"
+        analysis = dict(title="Espátula", linked_catalog_id="MLC2082263725",
+                        sold_text="1000", counts_cl_30d=[4, 8, 5], coverage="no demostrada")
+        item = dict(analysis=analysis, sources=[], limitations=[])
+        row = dict(id="fixture", url="fixture", reserved_usd=Decimal(".45"), cost_usd=0,
+                   details=dict(subject_id=sid, results={"listing:"+sid:item}))
+        db.execute.return_value.fetchone.return_value = row
+        with patch("agent.reconcile_pending_costs") as settle, patch("agent.publish"), patch("agent.sheet_rows",return_value=([],[])) as sheet:
+            result = compact(resume_listing(db,row))
+            settle.assert_called_once_with(db,"fixture")
+            self.assertEqual(sheet.call_args.args[-1],"Pendiente de conciliación")
+        self.assertEqual(result["review_counts"],[4,8,5])
+        self.assertEqual(result["linked_catalog_id"],"MLC2082263725")
+        self.assertEqual(result["sold_text"],"1000")
+        self.assertEqual(result["reserved_usd"],"0.45")
+        self.assertNotIn("finalists",result)

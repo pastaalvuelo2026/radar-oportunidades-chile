@@ -185,6 +185,7 @@ def progress(db, *, url=None, since=None, run_id=None):
     if run_id:
         row = db.execute("""SELECT id,status,started_at,finished_at,cost_usd,reserved_usd,
             details->'limitations' AS limitations,details->'finalists' AS finalists,
+            details->>'kind' AS subject_type, details->>'subject_id' AS subject_id,
             details->'portal_progress' AS progress
             FROM research_runs WHERE id=%s
             AND url ~ '^https://(www[.]|listado[.]|articulo[.])?mercadolibre[.]cl/'""",
@@ -195,6 +196,7 @@ def progress(db, *, url=None, since=None, run_id=None):
             raise ValueError("progress")
         row = db.execute("""SELECT id,status,started_at,finished_at,cost_usd,reserved_usd,
             details->'limitations' AS limitations,details->'finalists' AS finalists,
+            details->>'kind' AS subject_type, details->>'subject_id' AS subject_id,
             details->'portal_progress' AS progress
             FROM research_runs WHERE url=%s AND
             (status='running' OR started_at >= %s OR finished_at >= %s)
