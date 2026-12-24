@@ -464,13 +464,34 @@ def run_category(url=None, run_id=None, deadline=None):
                 finalists = select_finalists(data.get("category_ranking", []), data.get("category_sample", []),
                                              version=selector_version, previous_plan=pinned)
                 selection_plan = (pinned if pinned else [policy.selection_note(e) for e in finalists])
+            # El respaldo se consulta después de fijar finalistas y nunca cambia su selección.
+            sleep_rows = []
+            has_sleep = any(x.get("source") == "category_ranking_sleepmode" for x in previous.get("sources", []))
+            from ranking_cascade import primary_available
+            if ((os.getenv("FEATURE_SLEEPMODE_RANKING", "false").lower() == "true" or has_sleep)
+                    and finalists and (not pinned or has_sleep)
+                    and (has_sleep or not primary_available(data.get("category_ranking", []), category))):
+                from ranking_cascade import capture as sleep_capture, position_for
+                sleep_rows, sleep_ref, sleep_issue = sleep_capture(
+                    db, run_id, category, deadline, previous.get("sources", []))
+                if sleep_ref:
+                    used.append(sleep_ref)
+                if sleep_issue:
+                    limitations.append(sleep_issue)
+                if sleep_ref and not sleep_rows:
+                    limitations.append("Sleepmode sin posiciones de identidad verificable")
+            def sleep_position(entry):
+                if not sleep_rows:
+                    return None
+                from ranking_cascade import position_for
+                return position_for(sleep_rows, entry.get("subject_type"), entry.get("subject_id"))
             # Copiar fuentes de selección para que el respaldo no se atribuya al selector.
             selection_sources = list(selection_sources)
             # Enriquecer únicamente publicaciones ya seleccionadas; preservar selección y recuperación.
             backup_rows = []
             has_backup = any(x.get("source") == "listing_ranking_backup" for x in previous.get("sources", []))
             if selector_version in ("ranking-ventas-resenas-v3", policy.EVIDENCE_VERSION) and (not pinned or has_backup) and any(
-                    e.get("subject_type") == "listing" and not any(
+                    e.get("subject_type") == "listing" and sleep_position(e) is None and not any(
                         isinstance(r, dict) and (r.get("itemId") or r.get("item_id")) == e.get("subject_id")
                         and type(r.get("position")) is int and r["position"] > 0
                         for r in data.get("category_ranking", [])) for e in finalists):
@@ -539,6 +560,11 @@ def run_category(url=None, run_id=None, deadline=None):
                     if rank_row and type(rank_row.get("position")) is int and rank_row["position"] > 0:
                         result["ranking_position"] = rank_row["position"]
                         result["ranking_category"] = rank_row.get("rankingCategoryId") or "no sé"
+                    elif (position := sleep_position(entry)) is not None:
+                        result["ranking_position"] = position
+                        result["ranking_category"] = category
+                        result["ranking_evidence_source"] = "Sleepmode"
+                        result["ranking_certainty"] = "posición informada por el actor"
                     elif backup_rows:
                         position = listing_rank_evidence(backup_rows, category, entry["subject_id"])
                         if position is not None:
@@ -570,6 +596,11 @@ def run_category(url=None, run_id=None, deadline=None):
                                   "acquisition": "reutilizada" if x.get("reused") else "nueva extracción"}
                                  for x in context.get("sources", [])]
                 result = analyze_stored(db, resolved, sources)
+                if not entry.get("ranking_position") and not isinstance(result.get("ranking_position"), int) and (position := sleep_position(entry)) is not None:
+                    result["ranking_position"] = position
+                    result["ranking_category"] = category
+                    result["ranking_evidence_source"] = "Sleepmode"
+                    result["ranking_certainty"] = "posición informada por el actor"
                 from activity_evidence import catalog_activity
                 result["catalog_activity_evidence"] = catalog_activity(
                     resolved, sources, product_used, result["analysis_reference_at"])

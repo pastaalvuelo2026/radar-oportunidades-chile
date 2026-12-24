@@ -92,11 +92,11 @@ def verify_pricing(actor):
     return info
 
 
-def extract(actor, params, cap, deadline=None):
+def extract(actor, params, cap, deadline=None, item_limit=None):
     pricing = verify_pricing(actor)
     if (pricing.get("minimalMaxTotalChargeUsd") or 0) > cap:
         raise ValueError("El mínimo del actor supera el tope autorizado")
-    limit = params.get("maxItems") or params.get("maxResults") or 2
+    limit = item_limit or params.get("maxItems") or params.get("maxResults") or 2
     timeout = min(180, int(deadline - time.monotonic() - 15)) if deadline else 180
     if timeout < 10:
         raise TimeoutError("Tiempo de ejecución insuficiente")
