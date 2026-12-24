@@ -252,7 +252,7 @@ def chat_context(db, catalogs, question=""):
             ref = parse_date((item.get("temporal") or {}).get("analysis_reference_at"))
             if ref and item.get("catalog"):
                 reviews = db.execute("""SELECT published_at,captured_at,source,data FROM review_events
-                    WHERE catalog_id=%s AND lower(trim(author_country)) IN ('cl','chile') AND source IN ('reviews','listing_reviews')
+                    WHERE catalog_id=%s AND lower(trim(author_country)) IN ('cl','chile') AND source IN ('reviews','listing_reviews','review_backup')
                       AND published_at <= %s AND captured_at <= %s
                     ORDER BY published_at DESC LIMIT 3""", (item["catalog"], ref, ref)).fetchall()
                 from review_scope import verified_review

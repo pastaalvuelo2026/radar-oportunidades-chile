@@ -11,7 +11,7 @@ from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
 
 from analysis_product import analyze, parse_date, review_id
-from review_scope import verified_review, load_commercial_reviews
+from review_scope import verified_review, verified_capture, load_commercial_reviews, backup_has_verified_evidence
 
 ROOT = Path(__file__).resolve().parent
 ACTORS = {
@@ -360,6 +360,36 @@ def mark_progress(db, run_id, phase, completed=None, total=None):
         pass
 
 
+
+def review_backup_capture(db, run_id, catalog, deadline=None, min_captured_at=None):
+    """Omkar solo se consulta si ya existe evidencia chilena válida en su histórico."""
+    now = datetime.now(timezone.utc)
+    raw = (cached_since(db, catalog, "review_backup", min_captured_at) if min_captured_at
+           else cached(db, catalog, "review_backup"))
+    if raw:
+        if verified_capture(raw["payload"], catalog, raw["captured_at"], now, "review_backup"):
+            return raw, True, None
+        return None, True, "Captura Omkar vigente sin reseñas chilenas verificables"
+    if not backup_has_verified_evidence(db, now):
+        return None, False, "Omkar reseñas sin evidencia histórica chilena verificable"
+    if not os.environ.get("APIFY_TOKEN") or (deadline and time.monotonic() > deadline - 35):
+        return None, False, "Omkar reseñas sin credencial o tiempo"
+    actor, cap, _ = ACTORS["review_backup"]
+    try:
+        verify_pricing(actor)
+        reserve(db, run_id, cap, "review_backup:" + catalog)
+        run, payload = extract(actor, inputs("review_backup", catalog), cap, deadline)
+        cost = confirmed_cost(run, len(payload))
+        raw = save_raw(db, run_id, catalog, "review_backup", run["id"], payload,
+                       parse_date(run.get("finishedAt")) or now, cost)
+        if cost is not None:
+            db.execute("""UPDATE research_runs SET reserved_usd=reserved_usd-%s,
+                cost_usd=cost_usd+%s WHERE id=%s""", (cap, cost, run_id))
+        return raw, False, None
+    except Exception as exc:
+        return None, False, "Omkar reseñas: " + type(exc).__name__
+
+
 def collect(db, run_id, catalog, input_url, deadline=None, ranking_override=None, min_captured_at=None,
             include_trends=True, report_progress=False):
     seed_pilot(db, run_id, catalog)
@@ -400,10 +430,9 @@ def collect(db, run_id, catalog, input_url, deadline=None, ranking_override=None
         row = (cached_since(db, catalog, kind, min_captured_at) if min_captured_at
                else cached(db, catalog, kind))
         reused = bool(row)
-        if not row:
-            if not os.environ.get("APIFY_TOKEN"):
-                limitations.append(kind + ": sin caché vigente y APIFY_TOKEN no configurado")
-                continue
+        if not row and not os.environ.get("APIFY_TOKEN"):
+            limitations.append(kind + ": sin caché vigente y APIFY_TOKEN no configurado")
+        if not row and os.environ.get("APIFY_TOKEN"):
             params = inputs(kind, catalog, title, category, seller)
             if kind == "products":
                 params["productUrls"] = [input_url]
@@ -427,10 +456,21 @@ def collect(db, run_id, catalog, input_url, deadline=None, ranking_override=None
                             cost_usd=cost_usd+%s WHERE id=%s""", (cap, cost, run_id))
             except Exception as exc:
                 limitations.append(kind + ": " + type(exc).__name__ + " " + str(exc)[:180])
-                if kind == "reviews":
-                    limitations.append("Respaldo Omkar de reseñas deshabilitado por calidad de país")
-                if not row:
-                    continue
+        if kind == "reviews":
+            now = datetime.now(timezone.utc)
+            usable = bool(row and verified_capture(row["payload"], catalog, row["captured_at"], now, "reviews"))
+            if not usable:
+                try:
+                    backup, backup_reused, issue = review_backup_capture(db, run_id, catalog, deadline, min_captured_at)
+                except Exception as exc:
+                    backup, backup_reused, issue = None, False, "Omkar reseñas: " + type(exc).__name__
+                if issue:
+                    limitations.append(issue)
+                if backup and verified_capture(backup["payload"], catalog, backup["captured_at"],
+                                               datetime.now(timezone.utc), "review_backup"):
+                    row, reused = backup, backup_reused
+        if not row:
+            continue
         normalize(db, row)
         data[kind] = row["payload"]
         used.append({"source": row["source"], "run_id": row["actor_run_id"],

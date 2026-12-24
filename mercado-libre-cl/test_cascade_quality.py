@@ -31,14 +31,15 @@ class ReviewQualityTests(unittest.TestCase):
                     review(publishedAt="bad"), review(publishedAt=(NOW+timedelta(days=1)).isoformat())):
             self.assertIsNone(verified_review(row, SUBJECT, NOW, NOW, "reviews"))
         self.assertIsNone(verified_review(review(), SUBJECT, NOW, NOW-timedelta(seconds=1), "reviews"))
-        self.assertIsNone(verified_review(review(), SUBJECT, NOW, NOW, "review_backup"))
+        self.assertIsNone(verified_review(review(), SUBJECT, NOW, NOW, "neuro"))
+        self.assertIsNotNone(verified_review(review(), SUBJECT, NOW, NOW, "review_backup"))
 
     def test_only_pinned_primary_capture_used(self):
         db = MagicMock()
         db.execute.return_value.fetchone.return_value = {
             "payload": [review(), review(id="2", authorCountry=None)], "captured_at": NOW, "source": "reviews"}
         rows = load_commercial_reviews(db, SUBJECT, [
-            {"source": "review_backup", "run_id": "old"},
+            {"source": "neuro", "run_id": "old"},
             {"source": "reviews", "run_id": "pinned"}], NOW)
         self.assertEqual(len(rows), 1)
         self.assertEqual(db.execute.call_count, 1)
@@ -158,3 +159,33 @@ class DelayedCostTests(unittest.TestCase):
                "chargedEventCounts": {"start": 1},
                "eventUsage": {"start": {"eventTotalUsd": .00005}}}
         self.assertIsNone(confirmed_cost(run, 5))
+
+class ReviewBackupTests(unittest.TestCase):
+    def test_no_paid_fallback_without_verified_history(self):
+        from unittest.mock import patch
+        import agent
+        with patch("agent.cached", return_value=None), patch("agent.backup_has_verified_evidence", return_value=False), \
+             patch("agent.extract") as extract:
+            raw, reused, issue = agent.review_backup_capture(None, "run", SUBJECT)
+        extract.assert_not_called()
+        self.assertIsNone(raw)
+        self.assertFalse(reused)
+        self.assertTrue(issue)
+
+    def test_verified_backup_cache_reused_without_actor(self):
+        from unittest.mock import patch
+        import agent
+        captured = datetime.now(timezone.utc) - timedelta(days=1)
+        raw = {"payload": [review(publishedAt=(captured-timedelta(days=1)).isoformat())],
+               "captured_at": captured}
+        with patch("agent.cached", return_value=raw), patch("agent.extract") as extract:
+            result, reused, issue = agent.review_backup_capture(None, "run", SUBJECT)
+        extract.assert_not_called()
+        self.assertIs(result, raw)
+        self.assertTrue(reused)
+        self.assertIsNone(issue)
+
+    def test_only_chilean_backup_rows_count(self):
+        rows = verified_capture([review(), review(id="2", authorCountry=None),
+                                 review(id="3", authorCountry="AR")], SUBJECT, NOW, NOW, "review_backup")
+        self.assertEqual([r["id"] for r in rows], ["1"])

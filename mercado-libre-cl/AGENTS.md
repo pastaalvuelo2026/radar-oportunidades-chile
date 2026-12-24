@@ -38,5 +38,5 @@
 ## Calidad y cascada de fuentes
 - Admitir en indicadores comerciales solo reseñas con ID, identidad, fecha de publicación y captura válidas y país de autor explícitamente Chile. Conservar otras reseñas únicamente en respuestas originales nuevas. No borrar históricos.
 - Reutilizar capturas vigentes por identidad y alcance. El respaldo de ranking no cambia la selección de finalistas. No inferir catálogo desde publicación ni ranking desde posición de búsqueda.
-- Mantener Sleepmode desactivado por defecto con FEATURE_SLEEPMODE_RANKING hasta validar el flujo real y obtener autorización de producción. No activar Neuro ni el respaldo Omkar de reseñas.
+- Mantener Sleepmode desactivado por defecto con FEATURE_SLEEPMODE_RANKING hasta validar el flujo real y obtener autorización de producción. No activar Neuro. Omkar reseñas solo se usa como respaldo si existe evidencia histórica chilena verificable y falta una captura útil de Juanoox.
 - Mantener reservas para cargos pendientes y conciliar con evidencia de eventos de Apify. Las reservas por fuente e identidad protegen capturas concurrentes durante cinco minutos.

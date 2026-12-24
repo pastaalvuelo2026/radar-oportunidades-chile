@@ -4,7 +4,7 @@ from analysis_product import parse_date, review_id, country, UNKNOWN
 from selection_audit import mlc
 
 SOURCES = ("reviews", "review_backup", "review_audit_catalog")
-COMMERCIAL_SOURCES = ("reviews", "listing_reviews")
+COMMERCIAL_SOURCES = ("reviews", "listing_reviews", "review_backup")
 
 
 def summarize(rows, subject, captured, reference):
@@ -86,7 +86,7 @@ def load_commercial_reviews(db, subject, refs, reference):
     """Lee únicamente las capturas que sustentan este análisis, sin mezclar históricos."""
     unique = {}
     for ref in refs or []:
-        if ref.get("source") != "reviews" or not ref.get("run_id"):
+        if ref.get("source") not in ("reviews", "review_backup") or not ref.get("run_id"):
             continue
         raw = db.execute("""SELECT payload,captured_at,source FROM raw_results
             WHERE catalog_id=%s AND source=%s AND actor_run_id=%s AND captured_at<=%s""",
@@ -96,3 +96,13 @@ def load_commercial_reviews(db, subject, refs, reference):
         for row in verified_capture(raw["payload"], subject, raw["captured_at"], reference, raw["source"]):
             unique.setdefault(row["id"], row)
     return list(unique.values())
+
+
+def backup_has_verified_evidence(db, reference):
+    """Exige una muestra histórica de Omkar con autor chileno verificable."""
+    rows = db.execute("""SELECT catalog_id,data,captured_at,source FROM review_events
+        WHERE source='review_backup' AND lower(trim(author_country)) IN ('cl','chile')
+        AND published_at IS NOT NULL AND captured_at<=%s
+        ORDER BY captured_at DESC LIMIT 100""", (reference,)).fetchall()
+    return any(verified_review(r["data"], r["catalog_id"], r["captured_at"], reference,
+                               r["source"]) for r in rows)
