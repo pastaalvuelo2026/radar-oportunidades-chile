@@ -36,6 +36,7 @@ def validated_url(value):
 
 def compact(result):
     return {k: result[k] for k in ("run_id", "technical_status", "cost_usd", "reserved_usd",
+            "subject_type", "subject_id", "product_title", "linked_catalog_id", "sold_text", "sold_scope", "review_counts", "review_coverage",
             "limitations", "finalists", "category", "sheet_published", "retry", "category_sample_summary") if k in result}
 
 

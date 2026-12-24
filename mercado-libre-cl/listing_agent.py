@@ -195,8 +195,16 @@ def resume_listing(db, row, deadline=None, retry_enrichment=False):
         details["limitations"] = issues
         db.execute("UPDATE research_runs SET details=(%s::jsonb || jsonb_build_object('capture_claims',coalesce(details->'capture_claims','{}'::jsonb))) WHERE id=%s",
                    (json.dumps(details, ensure_ascii=False), row["id"]))
+    from agent import reconcile_pending_costs
+    if retry_enrichment or row.get("reserved_usd"):
+        try:
+            reconcile_pending_costs(db, row["id"])
+        except Exception:
+            pass  # La reserva permanece retenida si no se confirma el cargo.
+        row = db.execute("SELECT id,cost_usd,reserved_usd FROM research_runs WHERE id=%s", (row["id"],)).fetchone()
+    pending = bool(row.get("reserved_usd"))
     radar, control = sheet_rows(key, row["url"], {}, item["analysis"], row["id"], item["sources"], issues,
-                               float(row["cost_usd"]))
+                               "Pendiente de conciliación" if pending else float(row["cost_usd"]))
     try:
         publish(radar, control)
     except Exception as exc:
@@ -205,4 +213,11 @@ def resume_listing(db, row, deadline=None, retry_enrichment=False):
     db.execute("UPDATE research_runs SET status=%s,finished_at=now() WHERE id=%s", (status, row["id"]))
     return {"run_id": str(row["id"]), "technical_status": status,
             "cost_usd": str(row["cost_usd"]), "subject_type": "listing",
+            "reserved_usd": str(row["reserved_usd"]) if row.get("reserved_usd") is not None else None,
+            "linked_catalog_id": item["analysis"].get("linked_catalog_id"),
+            "sold_text": item["analysis"].get("sold_text"),
+            "sold_scope": item["analysis"].get("sold_scope"),
+            "product_title": item["analysis"].get("title"),
+            "review_counts": item["analysis"].get("counts_cl_30d"),
+            "review_coverage": item["analysis"].get("coverage"),
             "subject_id": details["subject_id"], "limitations": issues}
