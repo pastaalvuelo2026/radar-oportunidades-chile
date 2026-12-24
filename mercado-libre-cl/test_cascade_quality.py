@@ -150,3 +150,11 @@ class NormalizationTests(unittest.TestCase):
         agent.normalize(db, raw)
         statements = [call.args[0] for call in db.execute.call_args_list]
         self.assertTrue(any("INSERT INTO review_events" in sql for sql in statements))
+
+class DelayedCostTests(unittest.TestCase):
+    def test_start_fee_alone_does_not_settle_a_nonempty_dataset(self):
+        from agent import confirmed_cost
+        run = {"status": "SUCCEEDED", "usageTotalUsd": .00005,
+               "chargedEventCounts": {"start": 1},
+               "eventUsage": {"start": {"eventTotalUsd": .00005}}}
+        self.assertIsNone(confirmed_cost(run, 5))

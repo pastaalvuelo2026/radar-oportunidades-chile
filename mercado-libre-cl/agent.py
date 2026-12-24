@@ -125,12 +125,15 @@ def extract(actor, params, cap, deadline=None, item_limit=None):
 
 
 
-def confirmed_cost(run):
+def confirmed_cost(run, expected_items=0):
     """No libera reservas con un total de inicio o eventos aún sin liquidar."""
     counts, usage, total = run.get("chargedEventCounts"), run.get("eventUsage"), run.get("usageTotalUsd")
     if (run.get("status") not in ("SUCCEEDED", "FAILED", "TIMED-OUT", "ABORTED")
             or not isinstance(counts, dict) or not counts or not isinstance(usage, dict) or not usage
             or type(total) not in (int, float) or total <= 0):
+        return None
+    if expected_items and sum(count for event, count in counts.items()
+                              if "start" not in event.casefold() and type(count) is int) < expected_items:
         return None
     for event, count in counts.items():
         if count and (not isinstance(usage.get(event), dict)
@@ -176,7 +179,9 @@ def reconcile_pending_costs(db):
     caps = {k: v[1] for k, v in ACTORS.items()}
     caps.update({"category_ranking_sleepmode": .10, "listing_product": ACTORS["products"][1],
                  "listing_reviews": ACTORS["reviews"][1]})
-    rows = db.execute("""SELECT r.id,r.research_id,r.source,r.actor_run_id FROM raw_results r
+    rows = db.execute("""SELECT r.id,r.research_id,r.source,r.actor_run_id,
+        CASE WHEN jsonb_typeof(r.payload)='array' THEN jsonb_array_length(r.payload) ELSE 0 END AS item_count
+        FROM raw_results r
         JOIN research_runs q ON q.id=r.research_id WHERE r.cost_usd IS NULL
         AND q.reserved_usd > 0 AND r.actor_run_id IS NOT NULL
         AND q.started_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
@@ -187,7 +192,7 @@ def reconcile_pending_costs(db):
             continue
         try:
             run = request("actor-runs/" + row["actor_run_id"], timeout=8)["data"]
-            cost = confirmed_cost(run)
+            cost = confirmed_cost(run, row["item_count"])
             if cost is None:
                 continue
             # La condición sobre la captura evita liquidar dos veces con solicitudes concurrentes.
@@ -411,7 +416,7 @@ def collect(db, run_id, catalog, input_url, deadline=None, ranking_override=None
                 verify_pricing(actor)
                 reserve(db, run_id, cap, kind + ":" + catalog)
                 run, payload = extract(actor, params, cap, deadline)
-                cost = confirmed_cost(run)
+                cost = confirmed_cost(run, len(payload))
                 if cost is None:
                     limitations.append(kind + ": costo pendiente, reserva retenida")
                 row = save_raw(db, run_id, catalog, kind, run["id"], payload,

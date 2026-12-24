@@ -132,7 +132,7 @@ def bootstrap_category(db, run_id, url, provisional, deadline):
         params = {"categories": [listing_url(url, provisional)], "site": "MLC",
                   "maxResults": 50, "includeDetails": True}
         run, payload = agent.extract(actor, params, cap, deadline)
-        cost = agent.confirmed_cost(run)
+        cost = agent.confirmed_cost(run, len(payload))
         row = agent.save_raw(db, run_id, provisional, "category_sample", run["id"], payload,
             agent.parse_date(run.get("finishedAt")) or datetime.now(timezone.utc), cost)
         if cost is not None:
@@ -284,7 +284,7 @@ def collect_category(db, run_id, category, url, deadline, previous_sources=(), m
                 agent.reserve(db, run_id, cap)
                 reserved = True
                 run, payload = agent.extract(actor, params, cap, deadline)
-                cost = agent.confirmed_cost(run)
+                cost = agent.confirmed_cost(run, len(payload))
                 row = agent.save_raw(db, run_id, category, kind, run["id"], payload,
                     agent.parse_date(run.get("finishedAt")) or datetime.now(timezone.utc), cost)
                 if cost is not None:
@@ -333,7 +333,7 @@ def listing_ranking_backup(db, run_id, category, deadline, previous_sources=()):
             agent.reserve(db, run_id, cap, kind + ":" + category)
             run, payload = agent.extract(actor, {"bestSellerCategories": [category],
                 "site":"MLC", "maxResults":20, "includeDetails":False}, cap, deadline)
-            cost = agent.confirmed_cost(run)
+            cost = agent.confirmed_cost(run, len(payload))
             row = agent.save_raw(db, run_id, category, kind, run["id"], payload,
                 agent.parse_date(run.get("finishedAt")) or datetime.now(timezone.utc), cost,
                 scope="ranking por publicación observado")

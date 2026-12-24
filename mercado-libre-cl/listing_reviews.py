@@ -97,7 +97,7 @@ def enrich(db, run_id, listing, base, deadline=None):
             agent.verify_pricing(actor)
             agent.reserve(db, run_id, cap, SOURCE + ":" + listing)
             run, payload = agent.extract(actor, review_params(listing, datetime.now(timezone.utc)), cap, deadline)
-            cost = agent.confirmed_cost(run)
+            cost = agent.confirmed_cost(run, len(payload))
             raw = agent.save_raw(db, run_id, key, SOURCE, run["id"], payload,
                                  parse_date(run.get("finishedAt")) or datetime.now(timezone.utc), cost,
                                  scope="publicación solicitada")

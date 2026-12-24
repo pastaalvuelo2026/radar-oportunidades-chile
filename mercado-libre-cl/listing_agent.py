@@ -74,7 +74,7 @@ def product_capture(db, run_id, listing, url, deadline):
         params = {"productUrls": ["https://articulo.mercadolibre.cl/MLC-" + listing[3:]],
                   "site": "MLC", "maxResults": 1, "includeDetails": True}
         run, payload = agent.extract(actor, params, cap, deadline)
-        cost = agent.confirmed_cost(run)
+        cost = agent.confirmed_cost(run, len(payload))
         raw = agent.save_raw(db, run_id, key, "listing_product", run["id"], payload,
                              agent.parse_date(run.get("finishedAt")) or datetime.now(timezone.utc),
                              cost, scope="publicación solicitada")

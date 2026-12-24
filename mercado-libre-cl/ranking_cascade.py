@@ -173,7 +173,7 @@ def product_capture(db, run_id, category, catalog, deadline=None):
             agent.reserve(db, run_id, cap, "category_ranking:" + category)
             run, payload = agent.extract(actor, {"country": "CL", "mode": "best-sellers",
                 "categoryIds": [category], "maxItems": 20}, cap, deadline)
-            cost = agent.confirmed_cost(run)
+            cost = agent.confirmed_cost(run, len(payload))
             raw = agent.save_raw(db, run_id, category, "category_ranking", run["id"], payload,
                 agent.parse_date(run.get("finishedAt")) or datetime.now(timezone.utc), cost)
             if cost is not None:
