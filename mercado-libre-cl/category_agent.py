@@ -128,11 +128,11 @@ def bootstrap_category(db, run_id, url, provisional, deadline):
     if not row or not row["payload"]:
         actor, cap, _ = agent.ACTORS["category_sample"]
         agent.verify_pricing(actor)
-        agent.reserve(db, run_id, cap)
+        agent.reserve(db, run_id, cap, "category_sample:" + provisional)
         params = {"categories": [listing_url(url, provisional)], "site": "MLC",
                   "maxResults": 50, "includeDetails": True}
         run, payload = agent.extract(actor, params, cap, deadline)
-        cost = run.get("usageTotalUsd")
+        cost = agent.confirmed_cost(run)
         row = agent.save_raw(db, run_id, provisional, "category_sample", run["id"], payload,
             agent.parse_date(run.get("finishedAt")) or datetime.now(timezone.utc), cost)
         if cost is not None:
@@ -284,7 +284,7 @@ def collect_category(db, run_id, category, url, deadline, previous_sources=(), m
                 agent.reserve(db, run_id, cap)
                 reserved = True
                 run, payload = agent.extract(actor, params, cap, deadline)
-                cost = run.get("usageTotalUsd")
+                cost = agent.confirmed_cost(run)
                 row = agent.save_raw(db, run_id, category, kind, run["id"], payload,
                     agent.parse_date(run.get("finishedAt")) or datetime.now(timezone.utc), cost)
                 if cost is not None:
@@ -330,10 +330,10 @@ def listing_ranking_backup(db, run_id, category, deadline, previous_sources=()):
         actor, cap, _ = agent.ACTORS[kind]
         try:
             agent.verify_pricing(actor)
-            agent.reserve(db, run_id, cap)
+            agent.reserve(db, run_id, cap, kind + ":" + category)
             run, payload = agent.extract(actor, {"bestSellerCategories": [category],
                 "site":"MLC", "maxResults":20, "includeDetails":False}, cap, deadline)
-            cost = run.get("usageTotalUsd")
+            cost = agent.confirmed_cost(run)
             row = agent.save_raw(db, run_id, category, kind, run["id"], payload,
                 agent.parse_date(run.get("finishedAt")) or datetime.now(timezone.utc), cost,
                 scope="ranking por publicación observado")
@@ -347,10 +347,10 @@ def listing_ranking_backup(db, run_id, category, deadline, previous_sources=()):
                              "acquisition": "reutilizada" if reused else "nueva extracción"}, None
 
 
-def analyze_stored(db, catalog, data):
-    reviews = db.execute("SELECT data,raw_id FROM review_events WHERE catalog_id=%s", (catalog,)).fetchall()
-    review_data = [dict(x["data"], productId=x["data"].get("productId") or x["data"].get("object_id"))
-                   for x in reviews]
+def analyze_stored(db, catalog, data, refs=()):
+    from review_scope import load_commercial_reviews
+    reference = datetime.now(timezone.utc)
+    review_data = load_commercial_reviews(db, catalog, refs, reference)
     listings = db.execute("""SELECT data FROM listing_snapshots WHERE catalog_id=%s AND scope='publicación'
                              ORDER BY captured_at DESC""", (catalog,)).fetchall()
     unique = {}
@@ -358,7 +358,7 @@ def analyze_stored(db, catalog, data):
         x = item["data"]
         unique.setdefault(x.get("id"), x)
     return analyze(catalog, list(unique.values()), review_data, data.get("ranking"), data.get("trends"),
-                   observed_comparable=bool(reviews and len({str(x["raw_id"]) for x in reviews}) == 1),
+                   now=reference, observed_comparable=bool(review_data),
                    source_data=data)
 
 
@@ -377,7 +377,7 @@ def reconcile_failed_runs(db, run_id, results):
                 continue
             try:
                 run = agent.request("actor-runs/" + actor_run)["data"]
-                cost = run.get("usageTotalUsd")
+                cost = agent.confirmed_cost(run)
                 if run["status"] not in ("TIMED-OUT", "FAILED", "ABORTED") or cost is None:
                     continue
                 cap = agent.ACTORS[kind][1]
@@ -464,16 +464,35 @@ def run_category(url=None, run_id=None, deadline=None):
                 finalists = select_finalists(data.get("category_ranking", []), data.get("category_sample", []),
                                              version=selector_version, previous_plan=pinned)
                 selection_plan = (pinned if pinned else [policy.selection_note(e) for e in finalists])
+            # El respaldo enriquece identidades ya seleccionadas. Nunca participa en la selección.
+            import ranking_cascade as rank_cascade
+            primary_rows = data.get("category_ranking", [])
+            def subject(entry):
+                return (entry.get("subject_type") or "catalog", entry.get("subject_id") or entry.get("catalog"))
+            def primary_position(entry):
+                return rank_cascade.primary_position(primary_rows, category, *subject(entry))
+            sleep_rows = []
+            has_sleep = any(x.get("source") == rank_cascade.SOURCE for x in previous.get("sources", []))
+            enabled = os.getenv("FEATURE_SLEEPMODE_RANKING", "false").lower() == "true"
+            if finalists and ((enabled and any(primary_position(e) is None for e in finalists)) or has_sleep):
+                sleep_rows, sleep_ref, sleep_issue = rank_cascade.capture(
+                    db, run_id, category, deadline, previous.get("sources", []))
+                if sleep_ref:
+                    used.append(sleep_ref)
+                if sleep_issue:
+                    limitations.append(sleep_issue)
+                if sleep_ref and not sleep_rows:
+                    limitations.append("Sleepmode sin posiciones de identidad verificable")
+            def sleep_position(entry):
+                return rank_cascade.position_for(sleep_rows, *subject(entry))
             # Copiar fuentes de selección para que el respaldo no se atribuya al selector.
             selection_sources = list(selection_sources)
             # Enriquecer únicamente publicaciones ya seleccionadas; preservar selección y recuperación.
             backup_rows = []
             has_backup = any(x.get("source") == "listing_ranking_backup" for x in previous.get("sources", []))
-            if selector_version in ("ranking-ventas-resenas-v3", policy.EVIDENCE_VERSION) and (not pinned or has_backup) and any(
-                    e.get("subject_type") == "listing" and not any(
-                        isinstance(r, dict) and (r.get("itemId") or r.get("item_id")) == e.get("subject_id")
-                        and type(r.get("position")) is int and r["position"] > 0
-                        for r in data.get("category_ranking", [])) for e in finalists):
+            if selector_version in ("ranking-ventas-resenas-v3", policy.EVIDENCE_VERSION) and (not pinned or has_backup or enabled or has_sleep) and any(
+                    (subject(e)[0] == "listing" or enabled or has_sleep) and sleep_position(e) is None
+                    and primary_position(e) is None for e in finalists):
                 backup_rows, backup_ref, backup_issue = listing_ranking_backup(
                     db, run_id, category, deadline, previous.get("sources", []))
                 if backup_ref:
@@ -505,7 +524,7 @@ def run_category(url=None, run_id=None, deadline=None):
                               selector_version=selector_version, selection_plan=selection_plan,
                               selection_sources=selection_sources,
                               sources=used, limitations=limitations, category_sample_summary=discovery_summary)
-            db.execute("UPDATE research_runs SET details=%s::jsonb WHERE id=%s",
+            db.execute("UPDATE research_runs SET details=(%s::jsonb || jsonb_build_object('capture_claims',coalesce(details->'capture_claims','{}'::jsonb))) WHERE id=%s",
                        (json.dumps(checkpoint, ensure_ascii=False), run_id))
             for entry in finalists:
                 catalog = entry["catalog"]
@@ -533,14 +552,17 @@ def run_category(url=None, run_id=None, deadline=None):
                         from listing_reviews import enrich
                         result, review_refs, review_issues = enrich(
                             db, run_id, entry["subject_id"], result, deadline)
-                    # Solo un ranking que identifique exactamente la publicación.
-                    rank_row = next((r for r in data.get("category_ranking", []) if isinstance(r, dict) and
-                                     (r.get("itemId") or r.get("item_id")) == entry["subject_id"]), None)
-                    if rank_row and type(rank_row.get("position")) is int and rank_row["position"] > 0:
-                        result["ranking_position"] = rank_row["position"]
-                        result["ranking_category"] = rank_row.get("rankingCategoryId") or "no sé"
+                    position = primary_position(entry)
+                    if position is not None:
+                        result["ranking_position"] = position
+                        result["ranking_category"] = category
+                    elif (position := sleep_position(entry)) is not None:
+                        result["ranking_position"] = position
+                        result["ranking_category"] = category
+                        result["ranking_evidence_source"] = "Sleepmode"
+                        result["ranking_certainty"] = "posición informada por el actor"
                     elif backup_rows:
-                        position = listing_rank_evidence(backup_rows, category, entry["subject_id"])
+                        position = rank_cascade.omkar_position(backup_rows, category, *subject(entry))
                         if position is not None:
                             result["ranking_position"] = position
                             result["ranking_category"] = category
@@ -557,7 +579,7 @@ def run_category(url=None, run_id=None, deadline=None):
                     break
                 product_url = "https://www.mercadolibre.cl/p/" + catalog
                 resolved, sources, issues, product_used = agent.collect(
-                    db, run_id, catalog, product_url, deadline, ranking_override=ranking_for(entry, category),
+                    db, run_id, catalog, product_url, deadline, ranking_override=(ranking_for(entry, category) if primary_position(entry) is not None else []),
                     include_trends=False)
                 if resolved != catalog:
                     issues.append("Identidad de catálogo distinta de la seleccionada")
@@ -569,7 +591,20 @@ def run_category(url=None, run_id=None, deadline=None):
                                   "captured_at": x.get("captured_at"),
                                   "acquisition": "reutilizada" if x.get("reused") else "nueva extracción"}
                                  for x in context.get("sources", [])]
-                result = analyze_stored(db, resolved, sources)
+                result = analyze_stored(db, resolved, sources, product_used)
+                if primary_position(entry) is None and (position := sleep_position(entry)) is not None:
+                    result["ranking_position"] = position
+                    result["ranking_category"] = category
+                    result["ranking_evidence_source"] = "Sleepmode"
+                    result["ranking_certainty"] = "posición informada por el actor"
+                elif primary_position(entry) is None and backup_rows:
+                    position = rank_cascade.omkar_position(backup_rows, category, *subject(entry))
+                    if position is not None:
+                        result["ranking_position"] = position
+                        result["ranking_category"] = category
+                        result["ranking_evidence_source"] = "Omkar"
+                        result["ranking_certainty"] = "posición informada por el actor"
+
                 from activity_evidence import catalog_activity
                 result["catalog_activity_evidence"] = catalog_activity(
                     resolved, sources, product_used, result["analysis_reference_at"])
@@ -607,7 +642,7 @@ def run_category(url=None, run_id=None, deadline=None):
                     "selector_version": selector_version, "selection_plan": selection_plan,
                     "selection_sources": selection_sources,
                     "sources": used, "category_sample_summary": discovery_summary, "lease_until": previous.get("lease_until")}
-                db.execute("UPDATE research_runs SET details=%s::jsonb WHERE id=%s",
+                db.execute("UPDATE research_runs SET details=(%s::jsonb || jsonb_build_object('capture_claims',coalesce(details->'capture_claims','{}'::jsonb))) WHERE id=%s",
                            (json.dumps(details, ensure_ascii=False), run_id))
                 if catalog not in results:
                     break
@@ -652,7 +687,7 @@ def run_category(url=None, run_id=None, deadline=None):
                 "selection_sources": selection_sources,
                 "finalists": [e["catalog"] for e in finalists], "limitations": limitations, "sources": used,
                 "category_sample_summary": discovery_summary}
-            db.execute("""UPDATE research_runs SET status=%s,finished_at=now(),details=%s::jsonb WHERE id=%s""",
+            db.execute("""UPDATE research_runs SET status=%s,finished_at=now(),details=(%s::jsonb || jsonb_build_object('capture_claims',coalesce(details->'capture_claims','{}'::jsonb))) WHERE id=%s""",
                        (status, json.dumps(details, ensure_ascii=False), run_id))
             return {"run_id": str(run_id), "category": category, "technical_status": status,
                 "finalists": list(results), "cost_usd": str(cost["cost_usd"]),

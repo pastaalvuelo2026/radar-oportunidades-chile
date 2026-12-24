@@ -34,3 +34,9 @@
 
 - Para nuevas categorías con selector V4: no completar cinco plazas sin señal comercial. Ranking oficial, cantidad positiva de reseñas o contador visible acumulado de al menos 10 (provisional) permiten profundizar, no validar oportunidad. Conservar versiones y planes históricos; permitir cero finalistas. FEATURE_EVIDENCE_SELECTOR=false restaura V3 para nuevas investigaciones.
 - Las valoraciones fechadas sin texto cuentan; calidad y ventanas acumuladas 7/30/60/90 son informativas y no cambian los cálculos originales. No mezclar reseñas de publicación y catálogo vinculado sin identidad y cobertura verificadas.
+
+## Calidad y cascada de fuentes
+- Admitir en indicadores comerciales solo reseñas con ID, identidad, fecha de publicación y captura válidas y país de autor explícitamente Chile. Conservar otras reseñas únicamente en respuestas originales nuevas. No borrar históricos.
+- Reutilizar capturas vigentes por identidad y alcance. El respaldo de ranking no cambia la selección de finalistas. No inferir catálogo desde publicación ni ranking desde posición de búsqueda.
+- Mantener Sleepmode desactivado por defecto con FEATURE_SLEEPMODE_RANKING hasta validar el flujo real y obtener autorización de producción. No activar Neuro ni el respaldo Omkar de reseñas.
+- Mantener reservas para cargos pendientes y conciliar con evidencia de eventos de Apify. Las reservas por fuente e identidad protegen capturas concurrentes durante cinco minutos.

@@ -70,11 +70,11 @@ def product_capture(db, run_id, listing, url, deadline):
     actor, cap, _ = agent.ACTORS["products"]
     try:
         agent.verify_pricing(actor)
-        agent.reserve(db, run_id, cap)
+        agent.reserve(db, run_id, cap, "listing_product:" + listing)
         params = {"productUrls": ["https://articulo.mercadolibre.cl/MLC-" + listing[3:]],
                   "site": "MLC", "maxResults": 1, "includeDetails": True}
         run, payload = agent.extract(actor, params, cap, deadline)
-        cost = run.get("usageTotalUsd")
+        cost = agent.confirmed_cost(run)
         raw = agent.save_raw(db, run_id, key, "listing_product", run["id"], payload,
                              agent.parse_date(run.get("finishedAt")) or datetime.now(timezone.utc),
                              cost, scope="publicación solicitada")
@@ -143,7 +143,7 @@ def finish_listing(db, run_id, url, listing, capture, deadline):
         issues.append("No se encontró la publicación exacta en la fuente")
         details = {"kind": "listing", "subject_id": listing, "sources": sources,
                    "limitations": issues, "results": {}}
-        db.execute("UPDATE research_runs SET status='partial',finished_at=now(),details=%s::jsonb WHERE id=%s",
+        db.execute("UPDATE research_runs SET status='partial',finished_at=now(),details=(%s::jsonb || jsonb_build_object('capture_claims',coalesce(details->'capture_claims','{}'::jsonb))) WHERE id=%s",
                    (json.dumps(details, ensure_ascii=False), run_id))
         return {"run_id": str(run_id), "technical_status": "partial", "limitations": issues}
     # La ficha sigue siendo de la publicación aunque exista un catálogo vinculado.
@@ -166,7 +166,7 @@ def finish_listing(db, run_id, url, listing, capture, deadline):
     details = {"kind": "listing", "subject_type": "listing", "subject_id": listing,
                "results": {key: {"analysis": result, "sources": sources, "limitations": issues}},
                "sources": sources, "limitations": issues}
-    db.execute("UPDATE research_runs SET status='partial',finished_at=now(),details=%s::jsonb WHERE id=%s",
+    db.execute("UPDATE research_runs SET status='partial',finished_at=now(),details=(%s::jsonb || jsonb_build_object('capture_claims',coalesce(details->'capture_claims','{}'::jsonb))) WHERE id=%s",
                (json.dumps(details, ensure_ascii=False), run_id))
     return resume_listing(db, db.execute("SELECT * FROM research_runs WHERE id=%s", (run_id,)).fetchone())
 
@@ -193,7 +193,7 @@ def resume_listing(db, row, deadline=None, retry_enrichment=False):
         item.update(analysis=result, sources=item["sources"] + refs, limitations=issues)
         details["sources"] = item["sources"]
         details["limitations"] = issues
-        db.execute("UPDATE research_runs SET details=%s::jsonb WHERE id=%s",
+        db.execute("UPDATE research_runs SET details=(%s::jsonb || jsonb_build_object('capture_claims',coalesce(details->'capture_claims','{}'::jsonb))) WHERE id=%s",
                    (json.dumps(details, ensure_ascii=False), row["id"]))
     radar, control = sheet_rows(key, row["url"], {}, item["analysis"], row["id"], item["sources"], issues,
                                float(row["cost_usd"]))

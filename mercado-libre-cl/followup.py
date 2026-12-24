@@ -156,11 +156,13 @@ def capture_values(catalog, analysis, sources, category_sources):
     for x in reviews or []:
         if (x.get("productId") or x.get("object_id")) != catalog:
             continue
+        from analysis_product import parse_date
         rid = review_id(x.get("id"))
-        if rid:
+        published = parse_date(x.get("publishedAt"))
+        reference = parse_date(analysis.get("analysis_reference_at"))
+        if rid and published and reference and published <= reference and country(x.get("authorCountry")) == "Chile confirmado":
             ids.add(rid)
-            if country(x.get("authorCountry")) == "Chile confirmado":
-                cl_ids.add(rid)
+            cl_ids.add(rid)
     def number(value):
         return value if isinstance(value, (float, int)) and not isinstance(value, bool) else None
     rank = analysis.get("ranking_position")
@@ -301,7 +303,7 @@ def run_followup(baseline_id, deadline=None, dry_run=False):
                                   "decision_changed": False}
                     details.setdefault("results", {})[catalog_id] = {"analysis": result, "comparison": comparison,
                         "sources": [ref], "limitations": ["Reseñas de publicación no verificadas"], "done": True}
-                    db.execute("UPDATE research_runs SET details=%s::jsonb WHERE id=%s", (json.dumps(details, ensure_ascii=False), run_id))
+                    db.execute("UPDATE research_runs SET details=(%s::jsonb || jsonb_build_object('capture_claims',coalesce(details->'capture_claims','{}'::jsonb))) WHERE id=%s", (json.dumps(details, ensure_ascii=False), run_id))
                     limitations.append(catalog_id + ": reseñas de publicación no verificadas")
                     continue
                 entry = next((x for x in ranking_rows if x.get("productId") == catalog_id), None)
@@ -311,9 +313,9 @@ def run_followup(baseline_id, deadline=None, dry_run=False):
                     deadline, ranking_override=override if is_category else None, min_captured_at=cutoff)
                 if resolved != catalog_id:
                     issues.append("Identidad de catálogo distinta de la base")
-                reviews = db.execute("SELECT data FROM review_events WHERE catalog_id=%s", (catalog_id,)).fetchall()
-                review_data = [dict(x["data"], productId=x["data"].get("productId") or x["data"].get("object_id"))
-                               for x in reviews]
+                from review_scope import load_commercial_reviews
+                analysis_reference = datetime.now(timezone.utc)
+                review_data = load_commercial_reviews(db, catalog_id, used, analysis_reference)
                 listings = {}
                 for kind in ("products", "competition"):
                     for x in sources.get(kind, []):
@@ -372,7 +374,7 @@ def run_followup(baseline_id, deadline=None, dry_run=False):
                 details.setdefault("results", {})[catalog_id] = {"analysis": result, "comparison": comparison,
                     "sources": used, "limitations": issues, "done": not issues}
                 details["sources"] = cat_used
-                db.execute("UPDATE research_runs SET details=%s::jsonb WHERE id=%s",
+                db.execute("UPDATE research_runs SET details=(%s::jsonb || jsonb_build_object('capture_claims',coalesce(details->'capture_claims','{}'::jsonb))) WHERE id=%s",
                            (json.dumps(details, ensure_ascii=False), run_id))
                 limitations.extend(catalog_id + ": " + issue for issue in issues)
             cost = db.execute("SELECT cost_usd,reserved_usd FROM research_runs WHERE id=%s", (run_id,)).fetchone()
@@ -409,7 +411,7 @@ def run_followup(baseline_id, deadline=None, dry_run=False):
                 limitations.append("Google Sheets: " + type(exc).__name__)
                 status = "partial"
             details["limitations"] = limitations
-            db.execute("""UPDATE research_runs SET status=%s,finished_at=now(),details=%s::jsonb WHERE id=%s""",
+            db.execute("""UPDATE research_runs SET status=%s,finished_at=now(),details=(%s::jsonb || jsonb_build_object('capture_claims',coalesce(details->'capture_claims','{}'::jsonb))) WHERE id=%s""",
                        (status, json.dumps(details, ensure_ascii=False), run_id))
             return {"run_id": str(run_id), "technical_status": status, "catalogs": list(results),
                     "cost_usd": str(cost["cost_usd"]), "reserved_usd": str(cost["reserved_usd"]),

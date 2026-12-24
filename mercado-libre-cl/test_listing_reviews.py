@@ -42,7 +42,7 @@ class ListingReviewsTests(unittest.TestCase):
         self.assertEqual(result["counts_cl_30d"], [1, 1, 1])
         self.assertEqual(result["momentum_validated"], "no evaluable")
         self.assertEqual(result["coverage"], "no demostrada")
-        self.assertEqual(result["listing_review_evidence"]["accepted_unique"], 4)
+        self.assertEqual(result["listing_review_evidence"]["accepted_unique"], 3)
         self.assertEqual(result["price_median_clp"], 1000)
 
     def test_future_capture_rows_never_stored(self):
@@ -89,7 +89,7 @@ class ListingReviewsTests(unittest.TestCase):
              patch("agent.extract", return_value=response) as extract, \
              patch("agent.save_raw", return_value=raw(response[1])):
             result, refs, issues = lr.enrich(db, "fixture-run", LISTING, base())
-        reserve.assert_called_once_with(db, "fixture-run", .45)
+        reserve.assert_called_once_with(db, "fixture-run", .45, "listing_reviews:" + LISTING)
         self.assertEqual(extract.call_args.args[2], .45)
         self.assertEqual(refs[0]["acquisition"], "nueva extracción")
         self.assertFalse(issues)

@@ -11,6 +11,7 @@ from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
 
 from analysis_product import analyze, parse_date, review_id
+from review_scope import verified_review, load_commercial_reviews
 
 ROOT = Path(__file__).resolve().parent
 ACTORS = {
@@ -72,12 +73,12 @@ def inputs(kind, catalog, title=None, category=None, seller=None):
     return None
 
 
-def request(path, method="GET", data=None):
+def request(path, method="GET", data=None, timeout=45):
     token = os.environ["APIFY_TOKEN"]
     headers = {"Authorization": "Bearer " + token, "Content-Type": "application/json"}
     body = json.dumps(data).encode() if data is not None else None
     with urlopen(Request("https://api.apify.com/v2/" + path, data=body, headers=headers,
-                         method=method), timeout=45) as response:
+                         method=method), timeout=timeout) as response:
         return json.load(response)
 
 
@@ -92,11 +93,11 @@ def verify_pricing(actor):
     return info
 
 
-def extract(actor, params, cap, deadline=None):
+def extract(actor, params, cap, deadline=None, item_limit=None):
     pricing = verify_pricing(actor)
     if (pricing.get("minimalMaxTotalChargeUsd") or 0) > cap:
         raise ValueError("El mínimo del actor supera el tope autorizado")
-    limit = params.get("maxItems") or params.get("maxResults") or 2
+    limit = item_limit or params.get("maxItems") or params.get("maxResults") or 2
     timeout = min(180, int(deadline - time.monotonic() - 15)) if deadline else 180
     if timeout < 10:
         raise TimeoutError("Tiempo de ejecución insuficiente")
@@ -112,12 +113,32 @@ def extract(actor, params, cap, deadline=None):
     items = []
     offset = 0
     while True:
-        page = request("datasets/" + dataset + "/items?clean=true&limit=500&offset=" + str(offset))
+        page_size = min(500, item_limit - offset) if item_limit else 500
+        if page_size <= 0:
+            break
+        page = request("datasets/" + dataset + "/items?clean=true&limit=" + str(page_size) + "&offset=" + str(offset))
         items.extend(page)
-        if len(page) < 500:
+        if len(page) < page_size:
             break
         offset += len(page)
     return run, items
+
+
+
+def confirmed_cost(run):
+    """No libera reservas con un total de inicio o eventos aún sin liquidar."""
+    counts, usage, total = run.get("chargedEventCounts"), run.get("eventUsage"), run.get("usageTotalUsd")
+    if (run.get("status") not in ("SUCCEEDED", "FAILED", "TIMED-OUT", "ABORTED")
+            or not isinstance(counts, dict) or not counts or not isinstance(usage, dict) or not usage
+            or type(total) not in (int, float) or total <= 0):
+        return None
+    for event, count in counts.items():
+        if count and (not isinstance(usage.get(event), dict)
+                      or not isinstance(usage[event].get("eventTotalUsd"), (int, float))
+                      or usage[event]["eventTotalUsd"] <= 0):
+            return None
+    reported = sum(v.get("eventTotalUsd", 0) for v in usage.values() if isinstance(v, dict))
+    return total if total + 1e-8 >= reported else None
 
 
 def connect():
@@ -147,30 +168,67 @@ def cached_since(db, catalog, kind, cutoff):
         AND captured_at >= %s ORDER BY captured_at DESC LIMIT 1""", (catalog, kind, cutoff)).fetchone()
 
 
-def reserve(db, run_id, cap):
-    if hasattr(db, "batch"):
-        results = db.batch([
-            ("SELECT pg_advisory_xact_lock(78432815)", ()),
-            ("""UPDATE research_runs SET reserved_usd=reserved_usd+%s::numeric
-                WHERE id=%s AND cost_usd+reserved_usd+%s::numeric <= %s::numeric
-                AND (SELECT coalesce(sum(cost_usd+reserved_usd),0) FROM research_runs
-                     WHERE started_at >= date_trunc('month', now() AT TIME ZONE 'UTC')
-                     AT TIME ZONE 'UTC') + %s::numeric <= %s::numeric RETURNING id""",
-             (cap, run_id, cap, RUN_CAP, cap, MONTH_CAP))
-        ])
-        if not results[1].fetchone():
-            raise ValueError("Presupuesto insuficiente")
+
+def reconcile_pending_costs(db):
+    """Liquida solo cargos confirmados; una reserva pendiente nunca se libera por estimación."""
+    if not os.environ.get("APIFY_TOKEN"):
         return
-    with db.transaction():
-        db.execute("SELECT pg_advisory_xact_lock(78432815)")
-        monthly = db.execute("""SELECT coalesce(sum(cost_usd+reserved_usd),0) AS total
-            FROM research_runs WHERE started_at >= date_trunc('month', now() AT TIME ZONE 'UTC')
-            AT TIME ZONE 'UTC'""").fetchone()["total"]
-        current = db.execute("SELECT cost_usd+reserved_usd AS total FROM research_runs WHERE id=%s",
-                             (run_id,)).fetchone()["total"]
-        if float(monthly) + cap > MONTH_CAP or float(current) + cap > RUN_CAP:
-            raise ValueError("Presupuesto insuficiente")
-        db.execute("UPDATE research_runs SET reserved_usd=reserved_usd+%s WHERE id=%s", (cap, run_id))
+    caps = {k: v[1] for k, v in ACTORS.items()}
+    caps.update({"category_ranking_sleepmode": .10, "listing_product": ACTORS["products"][1],
+                 "listing_reviews": ACTORS["reviews"][1]})
+    rows = db.execute("""SELECT r.id,r.research_id,r.source,r.actor_run_id FROM raw_results r
+        JOIN research_runs q ON q.id=r.research_id WHERE r.cost_usd IS NULL
+        AND q.reserved_usd > 0 AND r.actor_run_id IS NOT NULL
+        AND q.started_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
+        ORDER BY r.captured_at LIMIT 2""").fetchall()
+    for row in rows:
+        cap = caps.get(row["source"])
+        if cap is None:
+            continue
+        try:
+            run = request("actor-runs/" + row["actor_run_id"], timeout=8)["data"]
+            cost = confirmed_cost(run)
+            if cost is None:
+                continue
+            # La condición sobre la captura evita liquidar dos veces con solicitudes concurrentes.
+            db.execute("""WITH settled AS (
+                UPDATE raw_results SET cost_usd=%s WHERE id=%s AND cost_usd IS NULL
+                AND EXISTS (SELECT 1 FROM research_runs WHERE id=%s AND reserved_usd >= %s)
+                RETURNING id
+            ) UPDATE research_runs SET reserved_usd=reserved_usd-%s, cost_usd=cost_usd+%s
+              WHERE id=%s AND EXISTS (SELECT 1 FROM settled)""",
+                (cost, row["id"], row["research_id"], cap, cap, cost, row["research_id"]))
+        except Exception:
+            # Mantener la reserva si Apify o Neon no confirman la liquidación.
+            continue
+
+
+def reserve(db, run_id, cap, capture_key=None):
+    reconcile_pending_costs(db)
+    # La misma transacción protege presupuesto y exclusión de capturas simultáneas.
+    sql = """UPDATE research_runs SET reserved_usd=reserved_usd+%s::numeric,
+        details=CASE WHEN %s::text IS NULL THEN details ELSE jsonb_set(details,'{capture_claims}',
+          coalesce(details->'capture_claims','{}'::jsonb) ||
+          jsonb_build_object(%s::text,(now()+interval '5 minutes')::text)) END
+        WHERE id=%s AND cost_usd+reserved_usd+%s::numeric <= %s::numeric
+        AND (SELECT coalesce(sum(cost_usd+reserved_usd),0) FROM research_runs
+             WHERE started_at >= date_trunc('month', now() AT TIME ZONE 'UTC')
+             AT TIME ZONE 'UTC') + %s::numeric <= %s::numeric
+        AND (%s::text IS NULL OR NOT EXISTS (
+          SELECT 1 FROM research_runs other WHERE other.details->'capture_claims' ? %s::text
+          AND (other.details->'capture_claims'->>%s::text)::timestamptz > now()))
+        RETURNING id"""
+    params = (cap, capture_key, capture_key, run_id, cap, RUN_CAP, cap, MONTH_CAP,
+              capture_key, capture_key, capture_key)
+    if hasattr(db, "batch"):
+        results = db.batch([("SELECT pg_advisory_xact_lock(78432815)", ()), (sql, params)])
+        row = results[1].fetchone()
+    else:
+        with db.transaction():
+            db.execute("SELECT pg_advisory_xact_lock(78432815)")
+            row = db.execute(sql, params).fetchone()
+    if not row:
+        raise ValueError("Presupuesto insuficiente o captura ya en curso")
 
 
 def save_raw(db, run_id, catalog, kind, actor_run, payload, captured, cost, scope="catálogo Chile solicitado"):
@@ -204,9 +262,10 @@ def normalize(db, row):
         if not isinstance(x, dict):
             continue
         if kind == "reviews" or kind == "review_backup":
-            rid = review_id(x.get("id"))
-            if not rid or x.get("productId", x.get("object_id")) != catalog:
+            valid = verified_review(x, catalog, row["captured_at"], datetime.now(timezone.utc), kind)
+            if not valid:
                 continue
+            rid = valid["id"]
             write("""INSERT INTO review_events
                 (catalog_id,review_id,raw_id,published_at,author_country,captured_at,source,scope,certainty,data)
                 VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb) ON CONFLICT DO NOTHING""",
@@ -313,6 +372,14 @@ def collect(db, run_id, catalog, input_url, deadline=None, ranking_override=None
                 used.append({"source": kind, "run_id": row["actor_run_id"],
                              "captured_at": str(row["captured_at"]), "acquisition": "reutilizada"})
             continue
+        if (kind == "ranking" and ranking_override is None and category
+                and os.getenv("FEATURE_SLEEPMODE_RANKING", "false").lower() == "true"):
+            from ranking_cascade import product_capture
+            rows, refs, issues = product_capture(db, run_id, category, catalog, deadline)
+            data["ranking"] = rows
+            used.extend(refs)
+            limitations.extend(issues)
+            continue
         if kind == "ranking" and ranking_override is not None:
             data["ranking"] = ranking_override
             continue
@@ -327,8 +394,6 @@ def collect(db, run_id, catalog, input_url, deadline=None, ranking_override=None
             continue
         row = (cached_since(db, catalog, kind, min_captured_at) if min_captured_at
                else cached(db, catalog, kind))
-        if not row and min_captured_at and kind == "reviews":
-            row = cached_since(db, catalog, "review_backup", min_captured_at)
         reused = bool(row)
         if not row:
             if not os.environ.get("APIFY_TOKEN"):
@@ -344,9 +409,9 @@ def collect(db, run_id, catalog, input_url, deadline=None, ranking_override=None
             try:
                 # La reserva permanece si el resultado o costo no llega a confirmarse.
                 verify_pricing(actor)
-                reserve(db, run_id, cap)
+                reserve(db, run_id, cap, kind + ":" + catalog)
                 run, payload = extract(actor, params, cap, deadline)
-                cost = run.get("usageTotalUsd")
+                cost = confirmed_cost(run)
                 if cost is None:
                     limitations.append(kind + ": costo pendiente, reserva retenida")
                 row = save_raw(db, run_id, catalog, kind, run["id"], payload,
@@ -358,20 +423,7 @@ def collect(db, run_id, catalog, input_url, deadline=None, ranking_override=None
             except Exception as exc:
                 limitations.append(kind + ": " + type(exc).__name__ + " " + str(exc)[:180])
                 if kind == "reviews":
-                    backup, bcap, _ = ACTORS["review_backup"]
-                    try:
-                        verify_pricing(backup)
-                        reserve(db, run_id, bcap)
-                        run, payload = extract(backup, inputs("review_backup", catalog), bcap, deadline)
-                        cost = run.get("usageTotalUsd")
-                        row = save_raw(db, run_id, catalog, "review_backup", run["id"], payload,
-                                       parse_date(run.get("finishedAt")) or datetime.now(timezone.utc), cost)
-                        if cost is not None:
-                            with db.transaction():
-                                db.execute("""UPDATE research_runs SET reserved_usd=reserved_usd-%s,
-                                    cost_usd=cost_usd+%s WHERE id=%s""", (bcap, cost, run_id))
-                    except Exception as backup_exc:
-                        limitations.append("respaldo: " + str(backup_exc)[:180])
+                    limitations.append("Respaldo Omkar de reseñas deshabilitado por calidad de país")
                 if not row:
                     continue
         normalize(db, row)
@@ -587,21 +639,18 @@ def run_research(url, deadline=None, resume_id=None):
                       "acquisition": "reutilizada" if x.get("reused") else "nueva extracción"}
                      for x in context.get("sources", [])]
             mark_progress(db, run_id, "analysis")
-            reviews = db.execute("SELECT data,raw_id FROM review_events WHERE catalog_id=%s", (catalog,)).fetchall()
-            review_data = []
-            for item in reviews:
-                x = item["data"]
-                review_data.append(dict(x, productId=x.get("productId") or x.get("object_id")))
+            reference = datetime.now(timezone.utc)
+            review_data = load_commercial_reviews(db, catalog, used, reference)
             listings = db.execute("""SELECT data FROM listing_snapshots WHERE catalog_id=%s AND scope='publicación'
                 ORDER BY captured_at DESC""", (catalog,)).fetchall()
             unique = {}
             for item in listings:
                 x = item["data"]
                 unique.setdefault(x.get("id"), x)
-            observed_comparable = bool(reviews and len({str(x["raw_id"]) for x in reviews}) == 1)
+            observed_comparable = bool(review_data)
             result = analyze(catalog, list(unique.values()), review_data,
                              data.get("ranking"), data.get("trends"),
-                             observed_comparable=observed_comparable, source_data=data)
+                             now=reference, observed_comparable=observed_comparable, source_data=data)
             from activity_evidence import catalog_activity
             result["catalog_activity_evidence"] = catalog_activity(
                 catalog, data, used, result["analysis_reference_at"])
@@ -617,14 +666,14 @@ def run_research(url, deadline=None, resume_id=None):
                 limitations.append("Google Sheets: " + type(exc).__name__ + " " + str(exc)[:180])
             technical_status = "complete" if published and not limitations else "partial"
             db.execute("""UPDATE research_runs SET status=%s,finished_at=now(),
-                details=%s::jsonb WHERE id=%s""",
+                details=(%s::jsonb || jsonb_build_object('capture_claims',coalesce(details->'capture_claims','{}'::jsonb))) WHERE id=%s""",
                        (technical_status, json.dumps({"limitations": limitations, "sources": used, "analysis": result,
                              "sheet_published": published, "technical_status": technical_status}, ensure_ascii=False), run_id))
             return {"run_id": str(run_id), "technical_status": technical_status, "cost_usd": str(cost), "analysis": result,
                               "limitations": limitations, "sheet_published": published,
                               "sheet": os.environ.get("SPREADSHEET_ID", SHEET_ID)}
         except Exception as exc:
-            db.execute("UPDATE research_runs SET status='failed',finished_at=now(),details=%s::jsonb WHERE id=%s",
+            db.execute("UPDATE research_runs SET status='failed',finished_at=now(),details=(%s::jsonb || jsonb_build_object('capture_claims',coalesce(details->'capture_claims','{}'::jsonb))) WHERE id=%s",
                        (json.dumps({"error": str(exc)}), run_id))
             raise
 
