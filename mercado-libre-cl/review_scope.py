@@ -4,6 +4,7 @@ from analysis_product import parse_date, review_id, country, UNKNOWN
 from selection_audit import mlc
 
 SOURCES = ("reviews", "review_backup", "review_audit_catalog")
+COMMERCIAL_SOURCES = ("reviews", "listing_reviews", "review_backup")
 
 
 def summarize(rows, subject, captured, reference):
@@ -53,3 +54,72 @@ def cached_comparison(db, catalog, listing, reference=None):
         AND captured_at>%s::timestamptz-interval '14 days' ORDER BY captured_at DESC LIMIT 1""",
         ("listing:" + listing, reference, reference)).fetchone()
     return compare(cat, catalog, listing_raw, listing, reference) if cat and listing_raw else None
+
+
+def verified_review(row, subject, captured, reference, source):
+    """Admisión comercial. El país del sitio nunca sustituye al del autor."""
+    if not isinstance(row, dict) or source not in COMMERCIAL_SOURCES or not captured or not reference:
+        return None
+    identities = [row[k] for k in ("productId", "object_id") if row.get(k)]
+    rid = review_id(row.get("id"))
+    published = parse_date(row.get("publishedAt"))
+    captured = parse_date(captured)
+    reference = parse_date(reference)
+    if (not identities or any(x != subject for x in identities) or not rid
+            or not captured or not reference or not published
+            or not published <= captured <= reference
+            or country(row.get("authorCountry")) != "Chile confirmado"):
+        return None
+    return dict(row, id=rid, productId=subject)
+
+
+def verified_capture(rows, subject, captured, reference, source):
+    unique = {}
+    for row in rows if isinstance(rows, list) else []:
+        valid = verified_review(row, subject, captured, reference, source)
+        if valid:
+            unique.setdefault(valid["id"], valid)
+    return list(unique.values())
+
+
+def load_commercial_reviews(db, subject, refs, reference):
+    """Lee únicamente las capturas que sustentan este análisis, sin mezclar históricos."""
+    unique = {}
+    for ref in refs or []:
+        if ref.get("source") not in ("reviews", "review_backup") or not ref.get("run_id"):
+            continue
+        raw = db.execute("""SELECT payload,captured_at,source FROM raw_results
+            WHERE catalog_id=%s AND source=%s AND actor_run_id=%s AND captured_at<=%s""",
+            (subject, ref["source"], ref["run_id"], reference)).fetchone()
+        if not raw:
+            continue
+        for row in verified_capture(raw["payload"], subject, raw["captured_at"], reference, raw["source"]):
+            unique.setdefault(row["id"], row)
+    return list(unique.values())
+
+
+def backup_has_verified_evidence(db, reference):
+    """Exige una muestra histórica de Omkar con autor chileno verificable."""
+    rows = db.execute("""SELECT catalog_id,data,captured_at,source FROM review_events
+        WHERE source='review_backup' AND lower(trim(author_country)) IN ('cl','chile')
+        AND published_at IS NOT NULL AND captured_at<=%s
+        ORDER BY captured_at DESC LIMIT 100""", (reference,)).fetchall()
+    return any(verified_review(r["data"], r["catalog_id"], r["captured_at"], reference,
+                               r["source"]) for r in rows)
+
+
+def commercial_history(db, subject, refs, reference):
+    """Para análisis nuevos, conserva eventos chilenos previos si la entrega es incremental."""
+    pinned = load_commercial_reviews(db, subject, refs, reference)
+    unique = {r["id"]: r for r in pinned}
+    rows = db.execute("""SELECT data,captured_at,source FROM review_events
+        WHERE catalog_id=%s AND source IN ('reviews','review_backup')
+        AND captured_at<=%s AND published_at<=captured_at
+        AND published_at>%s::timestamptz-interval '90 days'
+        AND lower(trim(author_country)) IN ('cl','chile')""",
+        (subject, reference, reference)).fetchall()
+    for event in rows:
+        row = verified_review(event["data"], subject, event["captured_at"], reference, event["source"])
+        if row:
+            unique.setdefault(row["id"], row)
+    return list(unique.values()), bool(pinned and len(pinned) == len(unique))

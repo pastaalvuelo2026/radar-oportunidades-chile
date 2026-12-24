@@ -198,9 +198,9 @@ def get_capture(db, run_id, key, kind, params, deadline, legacy_key=None):
         return hit, True
     actor, cap, _ = agent.ACTORS[kind]
     agent.verify_pricing(actor)
-    agent.reserve(db, run_id, cap)
+    agent.reserve(db, run_id, cap, kind + ":" + key)
     run, payload = agent.extract(actor, params, cap, deadline)
-    cost = run.get("usageTotalUsd")
+    cost = agent.confirmed_cost(run, len(payload))
     captured = agent.parse_date(run.get("finishedAt")) or datetime.now(timezone.utc)
     row = db.execute("""INSERT INTO raw_results(id,research_id,catalog_id,source,actor_run_id,captured_at,
         scope,certainty,cost_usd,payload) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb)

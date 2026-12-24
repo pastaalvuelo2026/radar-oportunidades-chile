@@ -104,7 +104,7 @@ function renderRadar() {
     if(p.image){const img=el("img");img.src=p.image;img.alt="";img.referrerPolicy="no-referrer";product.append(img)}
     const b=el("button",fmt(p.title)===unknown?p.subject_key:fmt(p.title),"link-button");b.addEventListener("click",()=>showDetail(p.subject_key || p.catalog));product.append(b);first.append(product);tr.append(first);
     const price=typeof p.price_median_clp==="number"?money(p.price_median_clp):p.sample_price_clp?money(p.sample_price_clp)+" (muestra)":unknown;
-    const rank=typeof p.ranking_position==="number"?p.ranking_position:"Sin posición verificada";
+    const rank=typeof p.ranking_position==="number"?(p.ranking_evidence_source?p.ranking_position+" · "+p.ranking_evidence_source:p.ranking_position):"Sin posición verificada";
     const recent=p.counts_cl_30d?.[0], evidence=p.listing_review_evidence;
     const reviews=typeof recent==="number"?recent:evidence?.accepted_unique===0?"Sin reseñas verificables":"Sin dato de Chile";
     for(const val of [price,rank,reviews,
@@ -156,7 +156,7 @@ async function showDetail(catalog) {
       ["Publicación",p.sample_source.listing],["Precio puntual, fuera de la mediana",money(p.sample_price_clp)],
       ["Captura",date(p.sample_source.captured_at)],["Fuente",p.sample_source.run_id]]));
     grid.append(panel("Alcance de los datos",[
-      ["Identidad",p.subject_key],["Ranking oficial",typeof p.ranking_position==="number"?p.ranking_position:"Sin posición verificada"],
+      ["Identidad",p.subject_key],["Ranking",typeof p.ranking_position==="number"?(p.ranking_evidence_source?p.ranking_position+" · "+p.ranking_evidence_source+" ("+p.ranking_certainty+")":p.ranking_position):"Sin posición verificada"],
       ["Posición en listado (distinta del ranking)",p.listing_position],
       ...(p.subject_type==="listing"?[["Catálogo vinculado",p.linked_catalog_id]]:[]),
       ...(p.source_issues?.length?[["Limitaciones de fuentes",p.source_issues]]:[])]));

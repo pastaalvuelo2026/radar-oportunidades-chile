@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 from analysis_product import analyze, parse_date, review_id, country
 from selection_audit import listing_key, mlc
+from review_scope import verified_review, verified_capture
 
 SOURCE = "listing_reviews"
 TTL_HOURS = 6
@@ -32,9 +33,10 @@ def store_reviews(db, raw, listing):
     for row in raw["payload"]:
         if not review_matches(row, listing):
             continue
-        published = parse_date(row.get("publishedAt"))
-        if not published or published > raw["captured_at"]:
+        valid = verified_review(row, listing, raw["captured_at"], datetime.now(timezone.utc), SOURCE)
+        if not valid:
             continue
+        published = parse_date(valid["publishedAt"])
         db.execute("""INSERT INTO review_events
             (catalog_id,review_id,raw_id,published_at,author_country,captured_at,source,scope,certainty,data)
             VALUES (%s,%s,%s,%s,%s,%s,%s,'publicación','identidad informada',%s::jsonb)
@@ -45,14 +47,9 @@ def store_reviews(db, raw, listing):
 
 def apply_capture(base, listing, raw, acquisition, now=None):
     now = now or datetime.now(timezone.utc)
-    rows = {}
-    for row in raw["payload"]:
-        if not review_matches(row, listing):
-            continue
-        published = parse_date(row.get("publishedAt"))
-        if not published or published > raw["captured_at"] or published > now:
-            continue
-        rows.setdefault(review_id(row["id"]), dict(row, productId=listing))
+    rows = {r["id"]: r for r in verified_capture(
+        raw["payload"], listing, raw["captured_at"], now, SOURCE)
+        if review_matches(r, listing)}
     # Reutilizar las fórmulas del motor sobre una identidad aislada. No sumar reseñas de catálogo.
     metrics = analyze(listing, [], list(rows.values()), [], [], now=now,
                       observed_comparable=bool(rows))
@@ -98,9 +95,9 @@ def enrich(db, run_id, listing, base, deadline=None):
         actor, cap, _ = agent.ACTORS["reviews"]
         try:
             agent.verify_pricing(actor)
-            agent.reserve(db, run_id, cap)
+            agent.reserve(db, run_id, cap, SOURCE + ":" + listing)
             run, payload = agent.extract(actor, review_params(listing, datetime.now(timezone.utc)), cap, deadline)
-            cost = run.get("usageTotalUsd")
+            cost = agent.confirmed_cost(run, len(payload))
             raw = agent.save_raw(db, run_id, key, SOURCE, run["id"], payload,
                                  parse_date(run.get("finishedAt")) or datetime.now(timezone.utc), cost,
                                  scope="publicación solicitada")

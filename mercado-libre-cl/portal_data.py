@@ -60,6 +60,9 @@ def image_url(value):
 def project(row):
     a = row.get("analysis") or {}
     result = {k: a.get(k, UNKNOWN) for k in FIELDS}
+    if a.get("ranking_evidence_source") in ("Sleepmode", "Omkar"):
+        result.update(ranking_evidence_source=a["ranking_evidence_source"],
+                      ranking_certainty="posición informada por el actor")
     result["source_issues"] = row.get("issues") or []
     sample = row.get("sample") or {}
     if sample.get("catalog") == row["catalog"] and sample.get("listing"):
@@ -251,13 +254,16 @@ def chat_context(db, catalogs, question=""):
             from analysis_product import parse_date
             ref = parse_date((item.get("temporal") or {}).get("analysis_reference_at"))
             if ref and item.get("catalog"):
-                reviews = db.execute("""SELECT published_at,captured_at,source,data->>'text' AS text FROM review_events
-                    WHERE catalog_id=%s AND author_country IN ('CL','Chile','chile','cl')
+                reviews = db.execute("""SELECT published_at,captured_at,source,data FROM review_events
+                    WHERE catalog_id=%s AND lower(trim(author_country)) IN ('cl','chile') AND source IN ('reviews','listing_reviews','review_backup')
                       AND published_at <= %s AND captured_at <= %s
                     ORDER BY published_at DESC LIMIT 3""", (item["catalog"], ref, ref)).fetchall()
+                from review_scope import verified_review
+                reviews = [r for r in reviews if verified_review(r["data"], item["catalog"],
+                           r["captured_at"], ref, r["source"])]
                 ctx["review_samples"] = [{"published_at": str(r["published_at"]),
                     "captured_at": str(r["captured_at"]), "source": r["source"],
-                    "text": str(r["text"] or "")[:500]} for r in reviews]
+                    "text": str(r["data"].get("text") or "")[:500]} for r in reviews]
             else:
                 ctx["review_samples"] = UNKNOWN
         result.append(ctx)
