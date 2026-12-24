@@ -40,7 +40,7 @@ def store_reviews(db, raw, listing):
             VALUES (%s,%s,%s,%s,%s,%s,%s,'publicación','identidad informada',%s::jsonb)
             ON CONFLICT DO NOTHING""",
             (listing_key(listing), review_id(row["id"]), raw["id"], published,
-             row.get("authorCountry"), raw["captured_at"], SOURCE, json.dumps(row, ensure_ascii=False)))
+             row.get("authorCountry"), raw["captured_at"], raw.get("source", SOURCE), json.dumps(row, ensure_ascii=False)))
 
 
 def apply_capture(base, listing, raw, acquisition, now=None):
@@ -65,7 +65,7 @@ def apply_capture(base, listing, raw, acquisition, now=None):
         base["signals"][signal] = metrics["signals"][signal]
     base["analysis_reference_at"] = metrics["analysis_reference_at"]
     base["listing_review_evidence"] = {
-        "scope": "publicación", "subject_id": listing, "source": SOURCE,
+        "scope": "publicación", "subject_id": listing, "source": raw.get("source", SOURCE),
         "actor_run_id": raw["actor_run_id"], "captured_at": str(raw["captured_at"]),
         "acquisition": acquisition, "coverage": "no demostrada",
         "accepted_unique": len(rows), "rejected": len(raw["payload"]) - len(rows),
@@ -80,7 +80,7 @@ def apply_capture(base, listing, raw, acquisition, now=None):
     return base
 
 
-def enrich(db, run_id, listing, base, deadline=None):
+def _enrich_primary(db, run_id, listing, base, deadline=None):
     """Enriquecimiento opcional, con caché y presupuesto compartidos con la investigación."""
     import agent
     key = listing_key(listing)
@@ -116,3 +116,24 @@ def enrich(db, run_id, listing, base, deadline=None):
            "acquisition": acquisition}
     issues = [] if base["listing_review_evidence"]["accepted_unique"] else ["Sin reseñas de identidad verificable"]
     return base, [ref], issues
+
+
+def enrich(db, run_id, listing, base, deadline=None):
+    result, refs, issues = _enrich_primary(db, run_id, listing, base, deadline)
+    if os.getenv("FEATURE_NEURO_REVIEWS", "false").lower() != "true":
+        return result, refs, issues
+    if result.get("listing_review_evidence", {}).get("accepted_unique", 0):
+        return result, refs, issues
+    if deadline and time.monotonic() > deadline - 35:
+        return result, refs, issues + ["Tiempo insuficiente para respaldo Neuro"]
+    from neuro_enrichment import capture_listing, SOURCE as NEURO_SOURCE
+    raw, acquisition = capture_listing(db, run_id, listing, deadline)
+    if not raw:
+        return result, refs, issues + ["Neuro: " + acquisition]
+    store_reviews(db, raw, listing)
+    result = apply_capture(result, listing, raw, acquisition)
+    refs = refs + [{"source": NEURO_SOURCE, "run_id": raw["actor_run_id"],
+                    "captured_at": str(raw["captured_at"]), "acquisition": acquisition}]
+    if not result["listing_review_evidence"]["accepted_unique"]:
+        issues = issues + ["Neuro sin reseñas de identidad verificable"]
+    return result, refs, issues
