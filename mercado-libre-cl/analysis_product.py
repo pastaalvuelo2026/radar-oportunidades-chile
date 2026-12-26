@@ -102,6 +102,23 @@ def trend_timing(trends, now):
     return "no evaluable", UNKNOWN
 
 
+def variant_counts(dated_cl, reference):
+    """Mismas filas chilenas únicas y ventanas acumuladas que la ficha."""
+    groups = {}
+    for review in dated_cl:
+        age = (reference - parse_date(review["publishedAt"])).total_seconds() / 86400
+        if not 0 <= age < 90:
+            continue
+        value = review.get("variant")
+        label = " ".join(value.split()) if isinstance(value, str) else ""
+        if not label or len(label) > 180:
+            label = "Sin variante informada"
+        totals = groups.setdefault(label, {"7":0, "30":0, "60":0, "90":0})
+        for days in totals:
+            totals[days] += int(age < int(days))
+    return groups
+
+
 def analyze(catalog, listings, reviews, ranking, trends, now=None, coverage_evidence=None,
             observed_comparable=False, source_data=None):
     now = now or datetime.now(timezone.utc)
@@ -149,12 +166,14 @@ def analyze(catalog, listings, reviews, ranking, trends, now=None, coverage_evid
     sold_text, sold_scope, sold_source = sales_evidence(catalog, first, rank, source_data)
     change = [(counts[i] / counts[i+1] - 1) * 100 if counts[i+1] else UNKNOWN
               for i in (0, 1)]
-    comparable = bool(coverage_evidence and coverage_evidence.get("verified")
+    check = (source_data or {}).get("page_check") or {}
+    impaired = check.get("state") in ("limit", "inconsistent")
+    comparable = bool(not impaired and coverage_evidence and coverage_evidence.get("verified")
                       and coverage_evidence.get("method") and unique and counts[1]
                       and sum(counts[:2]) >= minimum)
     def classify(value):
         return "favorable" if value > threshold + 1e-9 else "desfavorable" if value < -threshold - 1e-9 else "estable"
-    provisional = bool(observed_comparable and unique and counts[0] and counts[1])
+    provisional = bool(not impaired and observed_comparable and unique and counts[0] and counts[1])
     validated_momentum = classify(change[0]) if comparable else "no evaluable"
     observed_momentum = classify(change[0]) if provisional else "no evaluable"
     momentum_status = ("validado" if comparable else "observado provisional" if provisional
@@ -179,6 +198,7 @@ def analyze(catalog, listings, reviews, ranking, trends, now=None, coverage_evid
                for n in (7, 30, 60, 90)}
     quality = {"status": "verificada" if comparable else "parcial" if unique else "no disponible",
                "unique_reviews": len(unique), "chile_dated": len(dated_cl),
+               "minimum_60d": minimum, "variants": variant_counts(dated_cl, now),
                "without_comment_cl": sum(not str(r.get("text") or "").strip() for r in dated_cl),
                "windows_cl_observed": windows, "coverage": "verificada" if comparable else "no demostrada",
                "scope": "identidad analizada; recuentos observados, no ventas",
@@ -200,7 +220,7 @@ def analyze(catalog, listings, reviews, ranking, trends, now=None, coverage_evid
                                 if complaints else UNKNOWN),
             "momentum": momentum, "momentum_status": momentum_status,
             "momentum_observed": observed_momentum, "momentum_validated": validated_momentum,
-            "variation_observed_pct": change if unique and (observed_comparable or comparable) else [UNKNOWN, UNKNOWN],
+            "variation_observed_pct": change if unique and not impaired and (observed_comparable or comparable) else [UNKNOWN, UNKNOWN],
             "ranking_position": rank.get("position") or UNKNOWN,
             "ranking_category": rank.get("rankingCategoryId") or UNKNOWN,
             "trends": trend_summary or UNKNOWN,
@@ -216,7 +236,7 @@ def analyze(catalog, listings, reviews, ranking, trends, now=None, coverage_evid
                              if validated_momentum == "desfavorable" else "amarillo" if comparable or provisional else "gris"),
                              "evidence": coverage_evidence["method"] if comparable
                              else "Muestra comparable por fecha; cobertura exhaustiva no demostrada" if provisional
-                             else "Cobertura temporal no demostrada",
+                             else "Captura limitada o inconsistente" if impaired else "Cobertura temporal no demostrada",
                              "confidence": "media" if comparable else "baja"},
                 "competencia": {"color": "amarillo" if sellers else "gris",
                                 "evidence": "Vendedores observados en la muestra",

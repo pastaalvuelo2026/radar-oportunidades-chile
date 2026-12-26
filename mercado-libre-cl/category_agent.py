@@ -532,7 +532,7 @@ def run_category(url=None, run_id=None, deadline=None):
                         os.getenv("FEATURE_LISTING_REVIEWS", "false").lower() != "true" or
                         results[catalog].get("analysis", {}).get("listing_review_evidence")):
                     continue
-                if catalog in results and not results[catalog].get("limitations"):
+                if catalog in results and not agent.technical_issues(results[catalog].get("limitations") or []):
                     continue
                 if selector_version in ("ranking-ventas-resenas-v3", policy.EVIDENCE_VERSION) and entry["subject_type"] == "listing":
                     agent.mark_progress(db, run_id, "finalists", len(results), len(finalists))
@@ -648,6 +648,9 @@ def run_category(url=None, run_id=None, deadline=None):
                            (json.dumps(details, ensure_ascii=False), run_id))
                 if catalog not in results:
                     break
+            limitations = agent.technical_issues(limitations)
+            for item in results.values():
+                item["limitations"] = agent.technical_issues(item.get("limitations") or [])
             cost = db.execute("SELECT cost_usd,reserved_usd FROM research_runs WHERE id=%s", (run_id,)).fetchone()
             agent.mark_progress(db, run_id, "sheets",
                                 sum(1 for item in results.values() if not item.get("limitations")), len(finalists))

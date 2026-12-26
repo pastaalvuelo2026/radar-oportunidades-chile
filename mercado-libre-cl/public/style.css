@@ -23,6 +23,11 @@ form button{margin-top:.65rem}
 .summary{display:flex;flex-wrap:wrap;gap:.8rem;align-items:center;color:var(--muted);font-size:.9rem;margin-bottom:.8rem}
 a{color:#075d68}.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.6rem;margin-bottom:1rem}
 .table-wrap{overflow:auto;background:white;border:1px solid var(--line);border-radius:.7rem}
+.review-audit{margin:.8rem 0;min-width:0}
+.review-audit th[scope=row]{background:white;white-space:normal;min-width:10rem;font-weight:500}
+.review-audit td,.review-audit thead th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+.review-audit tbody tr:last-child>*{background:#eaf6f5;color:#075d68;font-weight:700}
+.review-audit small{display:block;margin:.55rem 0}
 table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{text-align:left;padding:.7rem;border-bottom:1px solid var(--line);vertical-align:top}th{background:#e9f0f4;white-space:nowrap}
 .product{display:flex;gap:.6rem;align-items:center;min-width:170px}.product img,.hero img{object-fit:contain;border-radius:.5rem;background:#f2f5f7}.product img{width:44px;height:44px}.hero img{width:110px;height:110px}
 .link-button{color:#075d68;background:transparent;padding:0;text-align:left;text-decoration:underline}
