@@ -119,6 +119,48 @@ function panel(title, pairs) {
   for(const [k,v] of pairs) {const line=el("p");line.append(el("strong",k+": "),document.createTextNode(fmt(v)));p.append(line)}
   return p;
 }
+function reviewPanels(box,q) {
+  const w=q.windows_cl_observed||{}, check=q.capture_check;
+  const section=el("section",null,"panel review-audit");
+  section.append(el("h3","Reseñas chilenas del catálogo"));
+  const groups=Object.entries(q.variants||{}).sort((a,b)=>b[1]["30"]-a[1]["30"]);
+  if(groups.length) {
+    const wrap=el("div",null,"table-wrap"), table=el("table");
+    const head=el("thead"), header=el("tr"), body=el("tbody");
+    for(const label of ["Variante","7 días","30 días","60 días","90 días"]) header.append(el("th",label));
+    head.append(header);
+    for(const [label,counts] of groups.concat([["Total del catálogo",w]])) {
+      const tr=el("tr");
+      const name=el("th",label);name.scope="row";tr.append(name);
+      for(const days of ["7","30","60","90"]) tr.append(el("td",fmt(counts[days])));
+      body.append(tr);
+    }
+    table.append(head,body);wrap.append(table);section.append(wrap);
+    section.append(el("small","Los períodos se superponen. El total incluye todas las variantes observadas."));
+  }
+  if(check) {
+    const labels={
+      date_cutoff:"Las páginas coinciden con lo entregado y se aplicó el filtro de fecha.",
+      no_cutoff:"Las páginas coinciden, pero falta constancia de que se alcanzó el inicio del período.",
+      limit:"Se alcanzó un límite. Pueden faltar reseñas.",
+      inconsistent:"Hay diferencias en el orden, los registros o las páginas. Revisa la muestra.",
+      unavailable:"El registro de páginas no está disponible."
+    };
+    const prefix=Number.isInteger(check.pages)
+      ? check.pages+" pág. · "+check.parsed+" leídas · "+check.filtered+" excluidas por fecha · " : "";
+    section.append(el("p",prefix+check.received+" recibidas · "+check.valid_cl+" chilenas válidas en esta captura"));
+    section.append(el("p",labels[check.state]||labels.unavailable));
+    if(!check.matched) section.append(el("p","La última captura por sí sola no reproduce el total de la ficha."));
+  }
+  if(q.coverage!=="verificada") {
+    section.append(el("p","Cobertura sin confirmar. Pueden existir otras valoraciones en Mercado Libre."));
+    const minimum=q.minimum_60d??q.current_minimum_60d;
+    if(Number.isInteger(w["60"]) && Number.isInteger(minimum) && w["60"]<minimum)
+      section.append(el("p","Momentum sin validar. Se observaron "+w["60"]+" reseñas chilenas en 60 días. "+
+        (q.minimum_60d?"El mínimo del análisis fue de ":"El mínimo actual es de ")+minimum+"."));
+  }
+  if(groups.length || check || q.coverage!=="verificada") box.append(section);
+}
 async function showDetail(catalog) {
   try {
     const res=await fetch("/api/portal?action=detail&catalog="+encodeURIComponent(catalog),{credentials:"same-origin",cache:"no-store"});
@@ -142,8 +184,9 @@ async function showDetail(catalog) {
     }
     if(p.review_quality && typeof p.review_quality==="object"){
       const q=p.review_quality,w=q.windows_cl_observed||{};
+      if(p.subject_type!=="listing") reviewPanels(box,q);
       grid.append(panel("Calidad de las valoraciones",[
-        ["Estado de evidencia",q.status],["Últimos 7 días (observadas)",w["7"]],
+        ["Estado de evidencia",q.status==="parcial"?"Muestra observada":q.status],["Últimos 7 días (observadas)",w["7"]],
         ["Últimos 30 días (observadas)",w["30"]],["Últimos 60 días (observadas)",w["60"]],
         ["Últimos 90 días (observadas)",w["90"]],["Valoraciones chilenas sin comentario",q.without_comment_cl],
         ["Cobertura temporal",q.coverage]]));
@@ -236,13 +279,13 @@ async function loadHistory() {
   const r=await api("history"), box=$("runs");box.replaceChildren();
   for(const run of r.runs || []) {
     const item=el("div",null,"run");item.append(el("h3",fmt(run.kind)+" · "+fmt(run.subject_id || run.catalog_id)),
-      el("p",date(run.started_at)+" · "+run.status+" · "+runCost(run)),el("small","ID: "+run.id));
+      el("p",date(run.started_at)+" · "+runStatus(run)+" · "+runCost(run)),el("small","ID: "+run.id));
     if(run.kind==="listing" && run.status==="complete") addListingLink(item,run);
     if(run.kind==="category" && run.status==="partial" && String(run.catalog_id).startsWith("url:")){
       const b=el("button","Revisar productos guardados sin costo","secondary");
       b.addEventListener("click",()=>{page("new");searchTitles("",$("run-button"),$("category-options"),run.id)});
       item.append(el("p","La categoría quedó sin confirmar. Puedes revisar la muestra antes de investigar."),b);
-    } else if(run.recoverable && (!run.kind || run.kind==="category" || run.kind==="listing")) {
+    } else if(run.recoverable && !billingOnly(run) && (!run.kind || run.kind==="category" || run.kind==="listing")) {
       const b=el("button","Recuperar investigación","secondary");b.addEventListener("click",()=>resume(run.id,b));item.append(el("br"),b);
     }
     const activity=categorySample(run.category_sample_summary);if(activity)item.append(activity);
@@ -278,7 +321,7 @@ async function reconcileRun(action,payload,since,generation) {
         if(run && run.status!=="running" && generation===reconciliationGeneration) {
           try{sessionStorage.removeItem("radar.pending")}catch(_){}
           const box=$("run-result");
-          $("progress-phase").textContent="Estado confirmado: "+fmt(run.status);
+          $("progress-phase").textContent="Estado confirmado: "+runStatus(run);
           displayRun(box,run);
           const b=el("button","Ver Radar actualizado","secondary");
           b.addEventListener("click",()=>{page("radar");refresh().catch(e=>notice(e.message))});
@@ -300,6 +343,16 @@ const phaseLabels={products:"Identificando producto",competition:"Revisando comp
   context:"Revisando concepto y tendencias",analysis:"Calculando indicadores",
   discovery:"Descubriendo categoría y finalistas",finalists:"Analizando finalistas",
   sheets:"Publicando en Google Sheets"};
+function billingOnly(r) {
+  return (r.technical_status||r.status)==="partial" && r.sheet_published===true &&
+    Array.isArray(r.limitations) && r.limitations.length>0 &&
+    r.limitations.every(x=>/^(products|competition|reviews|ranking|Ranking|trends): costo pendiente, reserva retenida$/.test(x));
+}
+function runStatus(r) {
+  const status=billingOnly(r)?"complete":r.technical_status||r.status;
+  return ({complete:"Investigación completada",partial:"Investigación parcial",
+    failed:"Investigación fallida",running:"En curso"})[status]||status;
+}
 function runCost(r) {
   if(Number(r.reserved_usd)>0) return "Costo pendiente de confirmación"+(Number(r.cost_usd)>0?" · confirmado USD "+r.cost_usd:"");
   return r.cost_usd==null?"Costo sin confirmar":"USD "+r.cost_usd;
@@ -311,7 +364,8 @@ function addListingLink(box,r) {
   box.append(b);
 }
 function resultFields(r) {
-  const fields=[["ID",r.run_id||r.id],["Estado",r.technical_status||r.status]];
+  const fields=[["ID",r.run_id||r.id],["Estado",runStatus(r)]];
+  if(r.momentum_status) fields.push(["Momentum",r.momentum_status]);
   if(r.subject_type==="catalog") {
     fields.push(["Catálogo",r.subject_id],["Producto",r.product_title],
       ["Reseñas chilenas observadas en 30 días",r.review_counts?.[0]],["Cobertura",r.review_coverage]);
@@ -330,7 +384,7 @@ function resultFields(r) {
   fields.push(["Costo del análisis",runCost(r)]);
   if(Number(r.reserved_usd)>0) fields.push(["Reserva pendiente (no es un cobro)","USD "+r.reserved_usd]);
   if(Array.isArray(r.finalists)) fields.push(["Finalistas",r.finalists.length?r.finalists:"Ninguno"]);
-  if(r.limitations?.length) fields.push(["Limitaciones",r.limitations]);
+  if(r.limitations?.length && !billingOnly(r)) fields.push(["Limitaciones",r.limitations]);
   return fields;
 }
 function displayRun(box,r) {
@@ -380,7 +434,7 @@ async function runAction(action,payload,button) {
           }
           const p=run.progress || {}, label=phaseLabels[p.phase] || "Esperando al servidor";
           const count=Number.isInteger(p.total) && p.total>0 ? " · "+p.completed+"/"+p.total+" finalistas" : "";
-          $("progress-phase").textContent=(run.status==="running"?label+count:"Estado: "+run.status)+" · "+run.id;
+          $("progress-phase").textContent=(run.status==="running"?label+count:"Estado: "+runStatus(run))+" · "+run.id;
         }
       }
     } catch(_) {}
@@ -395,7 +449,7 @@ async function runAction(action,payload,button) {
       await reconcileRun("resume",{run_id:r.run_id},null,generation);return;
     }
     try{sessionStorage.removeItem("radar.pending")}catch(_){}
-    $("progress-phase").textContent="Estado final: "+fmt(r.technical_status);
+    $("progress-phase").textContent=runStatus(r);
     displayRun(box,r);
     const activity=categorySample(r.category_sample_summary);if(activity)box.append(activity);
     try{await refresh();await loadHistory()}catch(_){notice("Resultado recibido. Vuelve a abrir Radar para actualizar.")}

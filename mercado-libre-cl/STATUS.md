@@ -346,3 +346,10 @@ Base 133 pruebas. Pasaron 134 Python y comprobaciones JS locales con simulacione
 ## 26 diciembre 2026 · Recuperación por catálogo
 La búsqueda por título agrupa ofertas por catálogo explícito y conserva publicaciones sueltas cuando falta un vínculo inequívoco. Los enlaces /p/ con nombre usan el motor de catálogo. Se mantienen las recuperaciones históricas. El marcador ?from=title deja USD 0,25 de margen para búsqueda dentro de USD 2. Las muestras de categoría sin resolver se pueden consultar en modo lectura.
 Reproducción con campos de identidad, título y publicidad de tres capturas guardadas. iPhone 11 mostró 6 catálogos en cada muestra tras los filtros y la espátula mostró MLC2082263725. Pruebas locales 138 Python con módulos de Google simulados y recuperación JS. Sin actores ni escrituras de datos para validar. Pendientes prueba autenticada y cobertura de reseñas. Base 61d23b5.
+## 26 diciembre 2026 · Control de reseñas, variantes y costos
+
+El portal diferencia estado técnico, reserva de gasto y calidad de evidencia. Las reservas siguen el mecanismo de conciliación de Apify. Los errores de fuente, tiempo o publicación permanecen visibles.
+
+El control de Juanoox contrasta páginas, filtros por fecha, identificadores, orden y límites. Guarda el resumen junto a la referencia de la captura cuando está disponible. La ficha puede consultar el registro original en modo lectura. El chat no realiza esa consulta. Los límites e inconsistencias detectados en el análisis impiden clasificar el momentum provisional. Una paginación consistente no certifica por sí sola la cobertura exhaustiva.
+
+Reproducción local del catálogo MLC2000074285 con campos de la captura original y su registro. Dos páginas, 30 filas, 9 descartes por fecha y 21 observadas en Chile. Ventanas acumuladas de 2, 11, 12 y 21. En 30 días se observaron 6 de estado excelente, 3 bueno y 2 aceptable. Sin nueva extracción, migraciones ni cambios en históricos. Base 9dffc96.

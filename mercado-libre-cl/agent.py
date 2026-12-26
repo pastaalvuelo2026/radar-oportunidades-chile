@@ -125,6 +125,13 @@ def extract(actor, params, cap, deadline=None, item_limit=None):
 
 
 
+def technical_issues(issues):
+    """Los avisos puramente contables se representan mediante reserved_usd."""
+    return [s for s in issues if not isinstance(s,str) or not re.fullmatch(
+        r"(?:products|competition|reviews|ranking|trends|Ranking|category_sample|category_ranking): costo pendiente, reserva retenida"
+        r"|Costo Sleepmode pendiente de conciliación; reserva retenida", s)]
+
+
 def confirmed_cost(run, expected_items=0):
     """No libera reservas con un total de inicio o eventos aún sin liquidar."""
     counts, usage, total = run.get("chargedEventCounts"), run.get("eventUsage"), run.get("usageTotalUsd")
@@ -483,6 +490,13 @@ def collect(db, run_id, catalog, input_url, deadline=None, ranking_override=None
         used.append({"source": row["source"], "run_id": row["actor_run_id"],
                      "captured_at": str(row["captured_at"]),
                      "acquisition": "reutilizada" if reused else "nueva extracción"})
+        if (kind == "reviews" and row["source"] == "reviews" and not min_captured_at
+                and (not deadline or time.monotonic() < deadline - 40)):
+            from review_audit import check_log, read_log
+            check = check_log(read_log(row["actor_run_id"]), catalog, row["payload"])
+            if check["state"] != "unavailable":
+                data["page_check"] = check
+                used[-1]["page_check"] = check
         if kind == "products":
             product = next((x for x in data[kind] if x.get("product_id") == catalog
                             or x.get("id") == catalog), {})
@@ -713,9 +727,12 @@ def run_research(url, deadline=None, resume_id=None):
             from activity_evidence import catalog_activity
             result["catalog_activity_evidence"] = catalog_activity(
                 catalog, data, used, result["analysis_reference_at"])
-            cost = db.execute("SELECT cost_usd FROM research_runs WHERE id=%s", (run_id,)).fetchone()["cost_usd"]
+            limitations = technical_issues(limitations)
+            balance = db.execute("SELECT cost_usd,reserved_usd FROM research_runs WHERE id=%s", (run_id,)).fetchone()
+            cost = balance["cost_usd"]
             result["market_context"] = context
-            radar, control = sheet_rows(catalog, url, data, result, run_id, used, limitations, float(cost))
+            radar, control = sheet_rows(catalog, url, data, result, run_id, used, limitations,
+                                        "Pendiente de conciliación" if balance["reserved_usd"] else float(cost))
             published = False
             try:
                 mark_progress(db, run_id, "sheets")
@@ -729,6 +746,7 @@ def run_research(url, deadline=None, resume_id=None):
                        (technical_status, json.dumps({"limitations": limitations, "sources": used, "analysis": result,
                              "sheet_published": published, "technical_status": technical_status}, ensure_ascii=False), run_id))
             return {"run_id": str(run_id), "technical_status": technical_status, "cost_usd": str(cost), "analysis": result,
+                    "reserved_usd": str(balance["reserved_usd"]), "momentum_status": result["momentum_status"],
                     "subject_type": "catalog", "subject_id": catalog, "product_title": result["title"],
                     "review_counts": result["counts_cl_30d"], "review_coverage": result["coverage"],
                               "limitations": limitations, "sheet_published": published,

@@ -63,7 +63,8 @@ def project(row):
     if a.get("ranking_evidence_source") in ("Sleepmode", "Omkar"):
         result.update(ranking_evidence_source=a["ranking_evidence_source"],
                       ranking_certainty="posición informada por el actor")
-    result["source_issues"] = row.get("issues") or []
+    from agent import technical_issues
+    result["source_issues"] = technical_issues(row.get("issues") or [])
     sample = row.get("sample") or {}
     if sample.get("catalog") == row["catalog"] and sample.get("listing"):
         result["sample_source"] = {k: sample.get(k) for k in ("listing", "captured_at", "run_id")}
@@ -103,7 +104,7 @@ def radar(db):
     return [dict(project(x), image=image_url(x.get("image"))) for x in rows]
 
 
-def detail(db, catalog):
+def detail(db, catalog, *, consult_log=False):
     if not isinstance(catalog, str) or not __import__("re").fullmatch(r"(listing:)?MLC[0-9]{1,15}", catalog):
         raise ValueError("catalog")
     rows = db.execute(RESULTS + """SELECT * FROM items WHERE catalog=%s
@@ -116,6 +117,10 @@ def detail(db, catalog):
         current["next_followup"] = "no sé"
         current["market_context"] = "no sé"
         return current
+    if isinstance(current.get("review_quality"), dict):
+        from review_audit import enrich_detail
+        current["review_quality"] = enrich_detail(db, catalog, rows[0]["analysis"],
+                                                   rows[0].get("sources") or [], consult_log)
     snap = db.execute("""SELECT data FROM listing_snapshots WHERE catalog_id=%s
         AND scope='publicación' ORDER BY captured_at DESC LIMIT 20""", (catalog,)).fetchall()
     current["image"] = next((url for r in snap for url in
@@ -162,6 +167,7 @@ def detail(db, catalog):
 def history(db):
     return db.execute("""SELECT id,catalog_id,url,started_at,finished_at,status,cost_usd,reserved_usd, details->>'subject_id' AS subject_id,
         details->>'kind' AS kind, details->'limitations' AS limitations,
+        details->'sheet_published' AS sheet_published,
         details->'category_sample_summary' AS category_sample_summary,
         (status IN ('partial','failed') OR (status='running' AND
          coalesce((details->>'lease_until')::timestamptz,started_at+interval '300 seconds') < now())) AS recoverable
@@ -185,7 +191,12 @@ def progress(db, *, url=None, since=None, run_id=None):
     if run_id:
         row = db.execute("""SELECT id,status,started_at,finished_at,cost_usd,reserved_usd,
             details->'limitations' AS limitations,details->'finalists' AS finalists,
-            details->>'kind' AS subject_type, details->>'subject_id' AS subject_id,
+            details->'sheet_published' AS sheet_published,
+            details->'analysis'->>'momentum_status' AS momentum_status,
+            coalesce(details->>'kind',case when details ? 'analysis' then 'catalog' end) AS subject_type,
+            coalesce(details->>'subject_id',catalog_id) AS subject_id,
+            details->'analysis'->>'title' AS product_title,details->'analysis'->'counts_cl_30d' AS review_counts,
+            details->'analysis'->>'coverage' AS review_coverage,
             details->'portal_progress' AS progress
             FROM research_runs WHERE id=%s
             AND url ~ '^https://(www[.]|listado[.]|articulo[.])?mercadolibre[.]cl/'""",
@@ -196,7 +207,12 @@ def progress(db, *, url=None, since=None, run_id=None):
             raise ValueError("progress")
         row = db.execute("""SELECT id,status,started_at,finished_at,cost_usd,reserved_usd,
             details->'limitations' AS limitations,details->'finalists' AS finalists,
-            details->>'kind' AS subject_type, details->>'subject_id' AS subject_id,
+            details->'sheet_published' AS sheet_published,
+            details->'analysis'->>'momentum_status' AS momentum_status,
+            coalesce(details->>'kind',case when details ? 'analysis' then 'catalog' end) AS subject_type,
+            coalesce(details->>'subject_id',catalog_id) AS subject_id,
+            details->'analysis'->>'title' AS product_title,details->'analysis'->'counts_cl_30d' AS review_counts,
+            details->'analysis'->>'coverage' AS review_coverage,
             details->'portal_progress' AS progress
             FROM research_runs WHERE url=%s AND
             (status='running' OR started_at >= %s OR finished_at >= %s)

@@ -37,7 +37,8 @@ def validated_url(value):
 def compact(result):
     return {k: result[k] for k in ("run_id", "technical_status", "cost_usd", "reserved_usd",
             "subject_type", "subject_id", "product_title", "linked_catalog_id", "sold_text", "sold_scope", "review_counts", "review_coverage",
-            "limitations", "finalists", "category", "sheet_published", "retry", "category_sample_summary") if k in result}
+            "limitations", "finalists", "category", "sheet_published", "retry", "category_sample_summary",
+            "momentum_status") if k in result}
 
 
 class handler(BaseHTTPRequestHandler):
@@ -83,7 +84,7 @@ class handler(BaseHTTPRequestHandler):
                 if action == "history":
                     return self.reply(200, {"runs": data.history(db)})
                 if action == "detail":
-                    return self.reply(200, {"product": data.detail(db, (q.get("catalog") or [""])[0])})
+                    return self.reply(200, {"product": data.detail(db, (q.get("catalog") or [""])[0], consult_log=True)})
             return self.reply(404, {"error": "Consulta desconocida"})
         except ValueError:
             return self.reply(400, {"error": "Producto no encontrado o identificador inválido"})

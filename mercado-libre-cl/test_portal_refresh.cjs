@@ -28,7 +28,7 @@ async function check() {
   assert.equal(requests.length,2);
   assert(requests[1][0].includes("run_id=fixture"));
   assert(requests.every(([url,opts])=>url.startsWith("/api/portal?") && !opts.method));
-  assert.equal(phase.textContent,"Estado confirmado: partial");
+  assert.equal(phase.textContent,"Estado confirmado: Investigación parcial");
   assert.equal(refreshes,1);assert.equal(histories,1);
   requests=[];refreshes=0;histories=0;
   await ctx.reconcileRun("run",{url:"fixture"},null,1);
@@ -71,7 +71,7 @@ async function titleFlow(catalog=false){
   await get("category-options").children[2].click();
   assert.equal(calls.filter(x=>x==="run").length,1);
   assert.equal(sent,catalog?"https://www.mercadolibre.cl/p/MLC456?from=title":"https://articulo.mercadolibre.cl/MLC-123");
-  assert.equal(get("progress-phase").textContent,"Estado confirmado: partial");
+  assert.equal(get("progress-phase").textContent,"Estado confirmado: Investigación parcial");
   assert.equal(get("run-button").disabled,false);
 }
 Promise.all([titleFlow(),titleFlow(true)]).catch(e=>{console.error(e);process.exitCode=1});
@@ -86,3 +86,29 @@ assert.match(fields["Costo del análisis"],/pendiente/);
 assert(!("Finalistas" in fields || "Limitaciones" in fields));
 assert.equal(resultContext.runCost({cost_usd:0,reserved_usd:0}),"USD 0");
 assert.equal(Object.fromEntries(resultContext.resultFields({finalists:[]})).Finalistas,"Ninguno");
+const costsOnly={technical_status:"partial",subject_type:"catalog",sheet_published:true,
+  review_counts:[11,1,9],review_coverage:"no demostrada",momentum_status:"observado provisional",
+  reserved_usd:"0.45",limitations:["reviews: costo pendiente, reserva retenida"]};
+const pendingFields=Object.fromEntries(resultContext.resultFields(costsOnly));
+assert.equal(pendingFields.Estado,"Investigación completada");
+assert.match(pendingFields["Costo del análisis"],/pendiente/);
+assert.equal(pendingFields.Momentum,"observado provisional");
+assert(!("Limitaciones" in pendingFields));
+assert.equal(resultContext.runStatus({...costsOnly,limitations:[...costsOnly.limitations,"reviews: TimeoutError"]}),"Investigación parcial");
+assert.equal(resultContext.runStatus({...costsOnly,sheet_published:false}),"Investigación parcial");
+assert.equal(resultContext.runStatus({...costsOnly,technical_status:"failed"}),"Investigación fallida");
+const auditContext={
+  el:(tag,label)=>({tag,label,children:[],append(...nodes){this.children.push(...nodes)}}),
+  fmt:String
+};
+vm.runInNewContext(app.slice(app.indexOf("function reviewPanels("),app.indexOf("async function showDetail(")),auditContext);
+const wrapper=auditContext.el("div");
+auditContext.reviewPanels(wrapper,{coverage:"no demostrada",current_minimum_60d:30,
+  windows_cl_observed:{7:2,30:11,60:12,90:21},
+  variants:{Excelente:{7:0,30:6,60:7,90:12},Bueno:{7:1,30:3,60:3,90:4},Aceptable:{7:1,30:2,60:2,90:5}},
+  capture_check:{state:"date_cutoff",pages:2,filtered:9,parsed:30,received:21,valid_cl:21,matched:true}});
+const display=JSON.stringify(wrapper);
+assert.match(display,/Excelente.*Bueno.*Aceptable.*Total del catálogo/);
+assert.match(display,/30 leídas.*9 excluidas.*21 recibidas/);
+assert.match(display,/12 reseñas chilenas.*30/);
+assert.match(display,/Cobertura sin confirmar/);
