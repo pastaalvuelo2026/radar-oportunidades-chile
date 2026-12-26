@@ -14,7 +14,7 @@ def listing_from_url(url):
     p = urlparse(url)
     if p.scheme != "https" or p.hostname not in {"articulo.mercadolibre.cl", "www.mercadolibre.cl"}:
         return None
-    if p.path.startswith("/p/"):
+    if re.search(r"/p/MLC[0-9]+(?:/|$)", p.path, re.I):
         return None
     match = re.search(r"(?:^|/|_)(MLC)-?(\d{1,15})(?:[-_/]|$)", p.path, re.I)
     return "MLC" + match.group(2) if match else None
@@ -94,6 +94,15 @@ def run_listing(url, deadline=None):
         raise ValueError("análisis de publicación deshabilitado o URL inválida")
     with connect() as db:
         capture = find_capture(db, listing)
+        if capture:
+            from title_search import options
+            from agent import run_research
+            hit = exact_listing(capture["payload"], listing)
+            if hit and isinstance(hit.get("title"), str):
+                matches = options(hit["title"], [x for x in capture["payload"]
+                    if isinstance(x, dict) and (x.get("id") or x.get("itemId")) == listing])
+                if len(matches) == 1 and matches[0].get("catalog_id"):
+                    return run_research(matches[0]["url"] + "?from=title", deadline=deadline)
         key = listing_key(listing)
         if capture:
             run_id = uuid.uuid5(uuid.NAMESPACE_URL, "mercado-libre-cl:listing-reviews-v1:" + listing + ":" + capture["actor_run_id"])

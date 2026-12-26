@@ -342,3 +342,7 @@ Lectura Neon 4bab1845-36af-54b9-8525-805195d1b3c1. Omkar dKembKmB2z7pt4f0Q vincu
 Juanoox B6ee0xHxq6AaIwBvn contiene 100 valoraciones (30 CL), LgRk9RNBm2JeiLyoX contiene 17 CL, 17 compartidas. Ambas muestras tienen 4 CL en 30 días. Cobertura no demostrada.
 Búsqueda USD 0,01805. Cargo de reseñas pendiente al revisar, reserva USD 0,45. El portal distingue reserva de cobro y muestra ficha y muestras separadas. Conciliación al finalizar la publicación limitada a esa investigación.
 Base 133 pruebas. Pasaron 134 Python y comprobaciones JS locales con simulaciones. Sin nuevos actores ni escrituras de validación en Neon o Sheets. Pendientes comprobación autenticada móvil y liquidación real. Reversión al despliegue de 7270cf2 sin migraciones.
+
+## 26 diciembre 2026 · Recuperación por catálogo
+La búsqueda por título agrupa ofertas por catálogo explícito y conserva publicaciones sueltas cuando falta un vínculo inequívoco. Los enlaces /p/ con nombre usan el motor de catálogo. Se mantienen las recuperaciones históricas. El marcador ?from=title deja USD 0,25 de margen para búsqueda dentro de USD 2. Las muestras de categoría sin resolver se pueden consultar en modo lectura.
+Reproducción con campos de identidad, título y publicidad de tres capturas guardadas. iPhone 11 mostró 6 catálogos en cada muestra tras los filtros y la espátula mostró MLC2082263725. Pruebas locales 138 Python con módulos de Google simulados y recuperación JS. Sin actores ni escrituras de datos para validar. Pendientes prueba autenticada y cobertura de reseñas. Base 61d23b5.
