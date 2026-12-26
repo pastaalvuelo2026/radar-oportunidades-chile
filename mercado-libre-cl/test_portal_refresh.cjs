@@ -42,8 +42,9 @@ async function check() {
 check().then(()=>console.log("Pruebas de actualización del portal aprobadas")).catch(e=>{console.error(e);process.exitCode=1});
 
 // Prueba del formulario con DOM y respuestas simuladas, sin red.
-async function titleFlow(){
+async function titleFlow(catalog=false){
   const nodes={}, calls=[];
+  let sent;
   function node(){return {
     value:"",children:[],options:[{cloneNode:()=>node()}],
     addEventListener(k,f){this[k]=f},append(...n){this.children.push(...n)},
@@ -55,9 +56,9 @@ async function titleFlow(){
     fetch:async(url,opts)=>{
       const a=opts.body?JSON.parse(opts.body).action:new URL(url,"https://fixture.test").searchParams.get("action");
       calls.push(a);
-      if(a==="run")throw Error("fixture: pérdida de respuesta");
+      if(a==="run"){sent=JSON.parse(opts.body).url;throw Error("fixture: pérdida de respuesta");}
       const responses={session:{configured:true},state:{costs:{}},radar:{products:[]},history:{runs:[]},
-        resolve_title:{options:[{id:"MLC123",title:"Cadena Cuban Link 8mm",url:"https://articulo.mercadolibre.cl/MLC-123"}]},
+        resolve_title:{options:[catalog?{catalog_id:"MLC456",listing_ids:["MLC123"],url:"https://www.mercadolibre.cl/p/MLC456"}:{id:"MLC123",title:"Cadena Cuban Link 8mm",url:"https://articulo.mercadolibre.cl/MLC-123"}]},
         clock:{now:"2026-12-23T00:00:00Z"},progress:{run:{id:"fixture",status:calls.filter(x=>x==="progress").length===1?"running":"partial"}}};
       return {ok:true,json:async()=>responses[a]};
     }};
@@ -69,10 +70,11 @@ async function titleFlow(){
   assert(!calls.includes("resolve_category") && !calls.includes("run"));
   await get("category-options").children[2].click();
   assert.equal(calls.filter(x=>x==="run").length,1);
+  assert.equal(sent,catalog?"https://www.mercadolibre.cl/p/MLC456?from=title":"https://articulo.mercadolibre.cl/MLC-123");
   assert.equal(get("progress-phase").textContent,"Estado confirmado: partial");
   assert.equal(get("run-button").disabled,false);
 }
-titleFlow().catch(e=>{console.error(e);process.exitCode=1});
+Promise.all([titleFlow(),titleFlow(true)]).catch(e=>{console.error(e);process.exitCode=1});
 
 // Reproducción del estado contable y de la ficha de una publicación.
 const resultContext={};

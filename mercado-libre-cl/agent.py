@@ -222,6 +222,7 @@ def reserve(db, run_id, cap, capture_key=None):
           coalesce(details->'capture_claims','{}'::jsonb) ||
           jsonb_build_object(%s::text,(now()+interval '5 minutes')::text)) END
         WHERE id=%s AND cost_usd+reserved_usd+%s::numeric <= %s::numeric
+          - CASE WHEN right(url,11)='?from=title' THEN 0.25 ELSE 0 END
         AND (SELECT coalesce(sum(cost_usd+reserved_usd),0) FROM research_runs
              WHERE started_at >= date_trunc('month', now() AT TIME ZONE 'UTC')
              AT TIME ZONE 'UTC') + %s::numeric <= %s::numeric
@@ -728,6 +729,8 @@ def run_research(url, deadline=None, resume_id=None):
                        (technical_status, json.dumps({"limitations": limitations, "sources": used, "analysis": result,
                              "sheet_published": published, "technical_status": technical_status}, ensure_ascii=False), run_id))
             return {"run_id": str(run_id), "technical_status": technical_status, "cost_usd": str(cost), "analysis": result,
+                    "subject_type": "catalog", "subject_id": catalog, "product_title": result["title"],
+                    "review_counts": result["counts_cl_30d"], "review_coverage": result["coverage"],
                               "limitations": limitations, "sheet_published": published,
                               "sheet": os.environ.get("SPREADSHEET_ID", SHEET_ID)}
         except Exception as exc:

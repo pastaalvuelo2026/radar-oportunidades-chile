@@ -238,7 +238,11 @@ async function loadHistory() {
     const item=el("div",null,"run");item.append(el("h3",fmt(run.kind)+" · "+fmt(run.subject_id || run.catalog_id)),
       el("p",date(run.started_at)+" · "+run.status+" · "+runCost(run)),el("small","ID: "+run.id));
     if(run.kind==="listing" && run.status==="complete") addListingLink(item,run);
-    if(run.recoverable && (!run.kind || run.kind==="category" || run.kind==="listing")) {
+    if(run.kind==="category" && run.status==="partial" && String(run.catalog_id).startsWith("url:")){
+      const b=el("button","Revisar productos guardados sin costo","secondary");
+      b.addEventListener("click",()=>{page("new");searchTitles("",$("run-button"),$("category-options"),run.id)});
+      item.append(el("p","La categoría quedó sin confirmar. Puedes revisar la muestra antes de investigar."),b);
+    } else if(run.recoverable && (!run.kind || run.kind==="category" || run.kind==="listing")) {
       const b=el("button","Recuperar investigación","secondary");b.addEventListener("click",()=>resume(run.id,b));item.append(el("br"),b);
     }
     const activity=categorySample(run.category_sample_summary);if(activity)item.append(activity);
@@ -308,6 +312,10 @@ function addListingLink(box,r) {
 }
 function resultFields(r) {
   const fields=[["ID",r.run_id||r.id],["Estado",r.technical_status||r.status]];
+  if(r.subject_type==="catalog") {
+    fields.push(["Catálogo",r.subject_id],["Producto",r.product_title],
+      ["Reseñas chilenas observadas en 30 días",r.review_counts?.[0]],["Cobertura",r.review_coverage]);
+  }
   if(r.subject_type==="listing") {
     if(r.product_title) fields.push(["Producto",r.product_title]);
     fields.push(["Publicación",r.subject_id]);
@@ -327,6 +335,16 @@ function resultFields(r) {
 }
 function displayRun(box,r) {
   box.replaceChildren(panel("Resultado de la investigación",resultFields(r)));
+  if(r.subject_type==="catalog" && /^MLC[0-9]+$/.test(r.subject_id)){
+    const b=el("button","Ver ficha del catálogo","secondary");
+    b.addEventListener("click",()=>{page("radar");showDetail(r.subject_id)});
+    box.append(b);
+  }
+  if(r.subject_type==="listing" && /^MLC[0-9]{1,15}$/.test(r.linked_catalog_id)){
+    const b=el("button","Investigar catálogo vinculado (nueva investigación)","secondary");
+    b.addEventListener("click",()=>runAction("run",{url:"https://www.mercadolibre.cl/p/"+r.linked_catalog_id},b));
+    box.append(b);
+  }
   if(r.subject_type==="listing" && (r.product_title || r.status==="complete")) addListingLink(box,r);
 }
 function elapsedText(ms) {
@@ -411,17 +429,21 @@ function adjustSearch(){
 }
 $("search-mode").addEventListener("change",adjustSearch);
 $("url").addEventListener("input",adjustSearch);
-async function searchTitles(value,button,box){
+async function searchTitles(value,button,box,savedId){
   activeRun=true;button.disabled=true;box.hidden=false;
   box.replaceChildren(el("p","Buscando publicaciones en Chile…"));
   try{
-    const r=await api("resolve_title",{name:value});
-    box.replaceChildren(el("h3","Elige una publicación para investigar"),
+    const r=savedId?await api("saved_options",{run_id:savedId}):await api("resolve_title",{name:value});
+    value=r.name || value;
+    box.replaceChildren(el("h3","Elige un producto. Los catálogos aparecen primero"),
       el("p",value+" · "+(r.cached?"Caché":"Consulta nueva")+" · "+date(r.captured_at)+" · USD "+fmt(r.cost)));
     for(const item of r.options || []){
-      const b=el("button","Investigar "+item.title+" · "+money(item.price)+" · "+item.id,"category-choice");
-      b.addEventListener("click",()=>runAction("run",{url:item.url},button));
-      box.append(b,safeLink("Ver publicación",item.url));
+      const catalog=item.catalog_id;
+      const label=catalog?"Investigar catálogo "+catalog+" · "+item.listing_ids.length+" oferta(s) en la muestra":
+        "Solo publicación "+item.id+" · Sin catálogo confirmado";
+      const b=el("button",label+" · "+item.title+" · "+money(item.price),"category-choice");
+      b.addEventListener("click",()=>runAction("run",{url:catalog?item.url+"?from=title":item.url},button));
+      box.append(b,safeLink("Ver publicación "+item.id,item.listing_url || item.url));
     }
     if(!r.options?.length)box.append(el("p","Sin coincidencias verificables en la muestra. Prueba menos palabras o pega el enlace."));
     refresh().catch(()=>{});
@@ -431,6 +453,16 @@ async function searchTitles(value,button,box){
 $("run-form").addEventListener("submit",async e=>{
   e.preventDefault();if(activeRun){notice("Ya hay una investigación en curso.");return}
   const value=$("url").value.trim(), button=$("run-button"), box=$("category-options");
+  if(/^https?:\/\//i.test(value) && /^https:\/\/listado\.mercadolibre\.cl\/[a-z0-9-]*[0-9][a-z0-9-]*\/?(?:[?#]|$)/i.test(value)){
+    const name=new URL(value).pathname.split("/")[1].replace(/-/g," ");
+    box.hidden=false;
+    const b=el("button","Buscar por título · "+name+" (máximo USD 0,25)","category-choice");
+    b.addEventListener("click",()=>searchTitles(name,button,box));
+    const c=el("button","Usar como categoría","secondary");
+    c.addEventListener("click",()=>runAction("run",{url:value},button));
+    box.replaceChildren(el("p","Este enlace parece una búsqueda por modelo. Elige cómo investigarlo."),b,c);
+    return;
+  }
   if(/^https?:\/\//i.test(value)){runAction("run",{url:value},button);return}
   if($("search-mode").value==="title")return searchTitles(value,button,box);
   button.disabled=true;box.hidden=false;box.replaceChildren(el("p","Buscando categorías en Mercado Libre Chile…"));
