@@ -1,6 +1,7 @@
 """Consultas parametrizadas de solo lectura para el portal."""
 from urllib.parse import urlparse
 from temporal_context import temporal_context
+from exact_competition import attach
 
 UNKNOWN = "no sé"
 
@@ -63,6 +64,8 @@ def project(row):
     if a.get("ranking_evidence_source") in ("Sleepmode", "Omkar"):
         result.update(ranking_evidence_source=a["ranking_evidence_source"],
                       ranking_certainty="posición informada por el actor")
+    if isinstance(a.get("exact_competition"), dict):
+        result["exact_competition"] = a["exact_competition"]
     from agent import technical_issues
     result["source_issues"] = technical_issues(row.get("issues") or [])
     sample = row.get("sample") or {}
@@ -101,7 +104,9 @@ def radar(db):
         WHERE catalog_id=c.catalog AND scope='publicación' AND data ? 'image'
         ORDER BY captured_at DESC LIMIT 1
     ) s ON true ORDER BY c.finished_at DESC NULLS LAST LIMIT 500""").fetchall()
-    return [dict(project(x), image=image_url(x.get("image"))) for x in rows]
+    products = [dict(project(x), image=image_url(x.get("image"))) for x in rows]
+    attach(db, products, summary=True)
+    return products
 
 
 def detail(db, catalog, *, consult_log=False):
@@ -112,6 +117,7 @@ def detail(db, catalog, *, consult_log=False):
     if not rows:
         raise ValueError("catalog_not_found")
     current = project(rows[0])
+    attach(db, [current])
     if current.get("subject_type") == "listing":
         current["history"] = [{"run_id": str(r["id"]), "date": str(r.get("finished_at") or r["started_at"])} for r in rows]
         current["next_followup"] = "no sé"
@@ -262,6 +268,10 @@ def chat_context(db, catalogs, question=""):
     result = []
     for item in selected:
         ctx = {k: v for k, v in item.items() if k not in ("image", "url", "history")}
+        if isinstance(ctx.get("exact_competition"), dict):
+            stats = ctx["exact_competition"]
+            ctx["exact_competition"] = dict(stats, offers=stats.get("offers", [])[:10],
+                                            missing_ids=stats.get("missing_ids", [])[:10])
         m = ctx.get("market_context")
         if isinstance(m, dict):
             ctx["market_context"] = {k: m.get(k, UNKNOWN) for k in

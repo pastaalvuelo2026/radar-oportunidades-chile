@@ -107,11 +107,15 @@ function renderRadar() {
     const rank=typeof p.ranking_position==="number"?(p.ranking_evidence_source?p.ranking_position+" · "+p.ranking_evidence_source:p.ranking_position):"Sin posición verificada";
     const recent=p.counts_cl_30d?.[0], evidence=p.listing_review_evidence;
     const reviews=typeof recent==="number"?recent:evidence?.accepted_unique===0?"Sin reseñas verificables":"Sin dato de Chile";
-    for(const val of [price,rank,reviews,
+    const exact=p.exact_competition;
+    const sellers=exact?.unique_sellers ? exact.unique_sellers+(exact.unique_sellers===1?" observado":" observados")+
+      (exact.page_offers?" · "+exact.page_offers+" ofertas en página":"") :
+      exact?.missing_identity ? "Falta catálogo o GTIN" : "Sin identificar";
+    for(const val of [price,rank,reviews,sellers,
       fmt(p.momentum)+" · "+fmt(p.momentum_status)]) tr.append(el("td",val));
     const sig=el("td");sig.append(lights(p.signals));tr.append(sig,el("td",fmt(p.confidence)),el("td",fmt(p.decision)));body.append(tr);
   }
-  if(!rows.length){const tr=el("tr"),td=el("td","No hay productos para estos filtros.");td.colSpan=8;tr.append(td);body.append(tr)}
+  if(!rows.length){const tr=el("tr"),td=el("td","No hay productos para estos filtros.");td.colSpan=9;tr.append(td);body.append(tr)}
 }
 for(const id of ["filter-category","filter-momentum","filter-decision","filter-date","sort"]) $(id).addEventListener("change",renderRadar);
 function panel(title, pairs) {
@@ -161,6 +165,42 @@ function reviewPanels(box,q) {
   }
   if(groups.length || check || q.coverage!=="verificada") box.append(section);
 }
+function sellerPanel(s) {
+  const section=el("div",null,"panel direct-sellers");
+  section.append(el("h3","Competencia directa"));
+  if(s.missing_identity) {
+    section.append(el("p","Falta el catálogo vinculado o un código de barras (GTIN) válido de esta presentación. El título por sí solo no identifica el producto."));
+    if(s.reference_seller) section.append(el("p","Vendedor de la publicación · "+s.reference_seller));
+  } else {
+    section.append(el("strong",s.unique_sellers ? "Al menos "+s.unique_sellers+" "+(s.unique_sellers===1?"vendedor identificado":"vendedores identificados") : "Sin vendedores identificados"));
+    if(s.catalog) section.append(el("p","Catálogo "+s.catalog+" · Vendedores identificados · "+fmt(s.catalog_sellers)));
+    if(s.page_offers) section.append(el("p","Ofertas indicadas por Mercado Libre · "+s.page_offers+
+      ". Un vendedor puede tener más de una oferta."),el("small",date(s.page_source.captured_at)+" · "+fmt(s.page_source.run_id)));
+    if(s.gtin) section.append(el("p","GTIN "+s.gtin+" · Vendedores adicionales por código · "+fmt(s.additional_gtin_sellers)));
+    if(s.other_sellers!=null) section.append(el("p","Otros vendedores observados además del de referencia · "+s.other_sellers));
+    if(s.publications) section.append(el("p","En la muestra · "+s.identified+" de "+s.publications+" publicaciones con vendedor identificado"));
+    if(s.page_offers>s.identified) section.append(el("p","La muestra identifica menos publicaciones que las ofertas anunciadas. Faltan ofertas por verificar."));
+    if(s.min_clp) section.append(el("p","Precios por publicación · Mínimo "+money(s.min_clp)+" · Mediana "+money(s.median_clp)+" · Máximo "+money(s.max_clp)));
+    if(s.conflicts) section.append(el("p","Publicaciones excluidas por datos contradictorios · "+s.conflicts));
+    if(s.offers?.length) {
+      const list=el("details");
+      list.append(el("summary",s.offers.length===1?"Ver publicación y fuente":"Ver "+s.offers.length+" publicaciones y sus fuentes"));
+      for(const o of s.offers) {
+        const line=el("p");
+        const seller=o.seller ? (o.name || "Vendedor")+" ("+o.seller+")" : "Vendedor pendiente";
+        line.append(safeLink(o.listing,"https://articulo.mercadolibre.cl/MLC-"+o.listing.slice(3)),
+          document.createTextNode(" · "+seller+" · "+money(o.price)+" · "+o.match+(o.full===true?" · Full":"")+
+          (o.winner===true?" · Oferta destacada":"")+(o.stock===true?" · Con stock en captura":" · Stock sin confirmar")));
+        list.append(line,el("small",date(o.captured_at)+" · "+o.source+" · "+fmt(o.run_id)));
+        if(o.price_source) list.append(el("small","Precio · "+date(o.price_source.captured_at)+" · "+fmt(o.price_source.run_id)));
+      }
+      section.append(list);
+    }
+  }
+  if(s.limitation) section.append(el("p",s.limitation));
+  section.append(el("p",s.scope),el("small","Corte de la muestra · "+date(s.reference_at)));
+  return section;
+}
 async function showDetail(catalog) {
   try {
     const res=await fetch("/api/portal?action=detail&catalog="+encodeURIComponent(catalog),{credentials:"same-origin",cache:"no-store"});
@@ -170,6 +210,7 @@ async function showDetail(catalog) {
     if(p.image){const img=el("img");img.src=p.image;img.alt="";img.referrerPolicy="no-referrer";hero.append(img)}
     const head=el("div");head.append(el("h2",fmt(p.title)),el("p",p.subject_key || p.catalog),safeLink("Ver producto",p.url));hero.append(head);box.append(hero,lights(p.signals));
     const grid=el("div",null,"grid");
+    if(p.exact_competition) grid.append(sellerPanel(p.exact_competition));
     grid.append(panel("Demanda",[["Momentum observado",p.momentum_observed],["Momentum validado",p.momentum_validated],["Vendidos visibles (no mensuales)",p.sold_text],["Alcance",p.sold_scope],["Fuente vendidos",p.sold_source],["Cobertura",p.coverage]]));
     if(p.review_scope_comparison && typeof p.review_scope_comparison==="object"){
       const c=p.review_scope_comparison;
@@ -214,7 +255,8 @@ async function showDetail(catalog) {
         ["Reseña chilena más antigua de la captura",a.earliest_cl_review_in_capture==="no sé"?"no sé":date(a.earliest_cl_review_in_capture)],
         ["Alcance",a.scope],["Fuente",a.actor_run_id || unknown]]));
     }
-    grid.append(panel("Competencia",[["Precio mediano CLP",money(p.price_median_clp)],["Catálogo",m.catalog_competition],["Concepto",m.direct_competition],["Metodología",m.methodology],["Limitaciones",m.limitations]]));
+    if(m.direct_competition && m.direct_competition!==unknown)
+      grid.append(panel("Productos similares por concepto",[["Concepto",m.concept],["Publicaciones",m.direct_competition.publications],["Vendedores observados",m.direct_competition.unique_sellers],["Precio mediano",money(m.direct_competition.median_clp)],["Limitaciones",m.limitations]]));
     grid.append(panel("Tendencia",[["Concepto",m.concept],["Trends Chile",m.trends],["Timing del producto",p.timing],["Alcance",m.comparison_policy]]));
     grid.append(panel("Decisión",[["Evidencia comercial",p.opportunity_evidence_status],["Recomendación",p.decision],["Justificación",p.reason],["Confianza",p.confidence],["Quejas",p.complaints],["Diferenciación",p.differentiation],["Próximo seguimiento",p.next_followup]]));
     box.append(grid);

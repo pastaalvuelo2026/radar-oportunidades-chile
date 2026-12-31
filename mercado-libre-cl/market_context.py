@@ -205,7 +205,8 @@ def get_capture(db, run_id, key, kind, params, deadline, legacy_key=None):
     row = db.execute("""INSERT INTO raw_results(id,research_id,catalog_id,source,actor_run_id,captured_at,
         scope,certainty,cost_usd,payload) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb)
         ON CONFLICT (source,actor_run_id) DO NOTHING RETURNING *""",
-        (uuid.uuid4(), run_id, key, kind, run["id"], captured, "muestra concepto Chile",
+        (uuid.uuid4(), run_id, key, kind, run["id"], captured,
+         "ofertas visibles de catálogo Chile" if kind == "catalog_offers" else "muestra concepto Chile",
          "observado", cost, json.dumps(payload, ensure_ascii=False))).fetchone()
     if cost is not None:
         db.execute("""UPDATE research_runs SET reserved_usd=reserved_usd-%s, cost_usd=cost_usd+%s

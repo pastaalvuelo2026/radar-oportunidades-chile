@@ -568,6 +568,8 @@ def run_category(url=None, run_id=None, deadline=None):
                             result["ranking_category"] = category
                             result["ranking_evidence_source"] = "Omkar"
                             result["ranking_certainty"] = "posición informada por el actor"
+                    from exact_competition import enrich as enrich_sellers
+                    enrich_sellers(db, run_id, catalog, result, review_refs, deadline, acquire=False)
                     after_cost = db.execute("SELECT cost_usd FROM research_runs WHERE id=%s", (run_id,)).fetchone()["cost_usd"]
                     results[catalog] = {"analysis": result, "sources": used + review_refs, "cost_usd": float(after_cost - before_cost),
                         "limitations": review_issues}
@@ -610,6 +612,8 @@ def run_category(url=None, run_id=None, deadline=None):
                 from activity_evidence import catalog_activity
                 result["catalog_activity_evidence"] = catalog_activity(
                     resolved, sources, product_used, result["analysis_reference_at"])
+                from exact_competition import enrich as enrich_sellers
+                enrich_sellers(db, run_id, catalog, result, product_used, deadline)
                 result["market_context"] = context
                 result["category"] = category
                 result["selection_evidence"] = {"selector_version": selector_version,

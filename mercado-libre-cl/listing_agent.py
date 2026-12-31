@@ -172,6 +172,8 @@ def finish_listing(db, run_id, url, listing, capture, deadline):
         comparison = cached_comparison(db, linked_catalog, listing)
         if comparison:
             result["review_scope_comparison"] = comparison
+    from exact_competition import enrich as enrich_sellers
+    enrich_sellers(db, run_id, key, result, sources, deadline)
     details = {"kind": "listing", "subject_type": "listing", "subject_id": listing,
                "results": {key: {"analysis": result, "sources": sources, "limitations": issues}},
                "sources": sources, "limitations": issues}

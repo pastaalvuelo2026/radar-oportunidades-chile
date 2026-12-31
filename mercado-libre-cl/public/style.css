@@ -47,3 +47,7 @@ table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{text-align:left;
 @media(prefers-reduced-motion:reduce){.progress-motion span{animation:none;width:100%}}
 .category-choice{display:block;width:100%;text-align:left;margin:.5rem 0;background:#e4edf2;color:var(--ink)}
 @media(max-width:600px){header{align-items:flex-start}header button{font-size:.8rem;padding:.5rem}.content{padding-top:1rem}.hero{align-items:flex-start}.card,article{padding:.8rem}nav{padding:.5rem}nav button{font-size:.85rem;padding:.55rem}}
+.direct-sellers{grid-column:1/-1;border-left:4px solid #075d68}
+.direct-sellers summary{cursor:pointer;color:#075d68;font-weight:600}
+.direct-sellers details p{margin-bottom:.2rem}
+.direct-sellers small{display:block}

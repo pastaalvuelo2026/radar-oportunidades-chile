@@ -26,6 +26,7 @@ ACTORS = {
     "category_sample": ("omkar-cloud/mercado-libre-scraper", .25, 24),
     "listing_ranking_backup": ("omkar-cloud/mercado-libre-scraper", .20, 24),
     "market_search": ("omkar-cloud/mercado-libre-scraper", .25, 24),
+    "catalog_offers": ("topapi/mercadolibre-scraper", .10, 24),
     "market_details": ("omkar-cloud/mercado-libre-scraper", .75, 24),
     "concept_trends": ("apify/google-trends-scraper", .20, 168),
 }
@@ -517,6 +518,13 @@ def collect(db, run_id, catalog, input_url, deadline=None, ranking_override=None
 
 def sheet_rows(catalog, url, data, result, run_id, used, limitations, cost):
     r = result
+    exact = r.get("exact_competition")
+    if exact:
+        count = exact["unique_sellers"]
+        scope = "catálogo o GTIN" if not exact["missing_identity"] else "sin catálogo ni GTIN verificados"
+        evidence = f'{scope} · {exact["identified"]}/{exact["publications"]} publicaciones con vendedor · {exact["reference_at"]}'
+        signal = dict(color="amarillo" if count else "gris", evidence=evidence, confidence="baja")
+        r = dict(r, sellers_observed=count or "no sé", signals=dict(r["signals"],competencia=signal))
     rank = f'{r["ranking_position"]} · {r["ranking_category"]}'
     if r.get("ranking_evidence_source") in ("Sleepmode", "Omkar"):
         rank += " · informado por " + r["ranking_evidence_source"]
@@ -577,7 +585,7 @@ def publish(radar, control, context_updates=None):
                   "Vendidos antes y después", "Trends comparación", "Etapa comercial hipotética",
                   "Decisión anterior", "Cambio decisión y evidencia", "Próximo seguimiento",
                   "Contexto fecha", "Concepto comercial", "Competencia catálogo (muestra)",
-                  "Competencia directa (muestra)", "Trends Chile por alcance", "Limitaciones contexto"],
+                  "Similares por concepto (muestra)", "Trends Chile por alcance", "Limitaciones contexto"],
         "CONTROL": ["Investigación", "Fecha", "Fuentes", "Costo USD", "Estado", "Limitaciones", "Próxima medición"]}
     for name, values in (("RADAR", radar), ("CONTROL", control)):
         if values is None:
@@ -727,6 +735,8 @@ def run_research(url, deadline=None, resume_id=None):
             from activity_evidence import catalog_activity
             result["catalog_activity_evidence"] = catalog_activity(
                 catalog, data, used, result["analysis_reference_at"])
+            from exact_competition import enrich
+            enrich(db, run_id, catalog, result, used, deadline)
             limitations = technical_issues(limitations)
             balance = db.execute("SELECT cost_usd,reserved_usd FROM research_runs WHERE id=%s", (run_id,)).fetchone()
             cost = balance["cost_usd"]
